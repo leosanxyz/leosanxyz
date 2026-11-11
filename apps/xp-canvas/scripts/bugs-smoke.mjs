@@ -281,11 +281,27 @@ try {
 	// Every student of the group is listed with their case and state; the other group's are not.
 	assert.equal(await desk.locator('.bug-list:not([aria-label="Tus ejemplos"]) .bug-cell').count(), NAMES.length + 1, 'fourteen students, one of them with two cases')
 	assert.equal(await desk.locator('.bug-cell', { hasText: 'Zoe Aparte' }).count(), 0)
-	assert.deepEqual((await desk.locator('.bug-list h2').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')), ['Enviado 2', 'No pude repetirlo 1', 'Lo repetí 1', 'Sin reporte 11', 'Tus ejemplos'])
+	assert.deepEqual((await desk.locator('.bug-list h2').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')), ['Recibidos 4', 'Sin reporte 11', 'Tus ejemplos'])
+	// A verdict is a state of a received report, written on its tile; the ones waiting for Leo come first.
+	assert.deepEqual(await desk.locator('.bug-list[aria-label="Recibidos"] .bug-cell').evaluateAll((cells) => cells.map((cell) => [cell.dataset.status, cell.querySelector('.bug-cell__state')?.textContent ?? ''])), [['sent', ''], ['sent', ''], ['failed', 'No pude repetirlo'], ['repeated', 'Lo repetí']])
 	assert.equal(await desk.locator('.bug-cell', { hasText: 'Luis Boceto' }).locator('small').innerText(), 'No ha entrado')
 	await shot(desk, 'profesor-01-lista')
 	await cell.click()
 	await desk.locator('.bug-read .bug-report__title').waitFor()
+	// The report opens inside the portal, sidebar and all, like every other section.
+	assert(await desk.locator('.board-sidebar').isVisible() && await desk.getByRole('heading', { level: 1, name: 'Alumno QA' }).isVisible())
+	assert.equal(await desk.locator('.bug-state').innerText(), 'Recibido')
+	// The two verdicts stay side by side on a laptop window too, and the note gives way.
+	for (const width of [1920, 1512, 1120, 900, 700]) {
+		await desk.setViewportSize({ width, height: width === 1920 ? 1080 : 700 })
+		await desk.waitForTimeout(100)
+		const [first, second] = await desk.locator('.bug-verdict button').evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()))
+		const height = width === 1920 ? 1080 : 700
+		assert(first.top === second.top && second.right <= width - 16 && second.bottom <= height, `the verdict buttons at ${width}: ${JSON.stringify([first, second])}`)
+		assert.equal(Math.round(await desk.locator('.bug-verdict').evaluate((bar) => bar.getBoundingClientRect().bottom)), height, `the verdict bar rests on the bottom edge at ${width}`)
+		if (width === 1120) await shot(desk, 'profesor-02b-reporte-en-laptop')
+	}
+	await desk.setViewportSize({ width: 1920, height: 1080 })
 	await desk.locator('.bug-shots img').first().evaluate((image) => image.complete && image.naturalWidth > 0 || new Promise((resolve) => image.addEventListener('load', resolve)))
 	// Read from the back of the room on a 1080p stream: the steps are at least 30 px tall.
 	const sizes = await desk.evaluate(() => ['.bug-steps span', '.bug-report__title', '.bug-report p'].map((selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize)))
@@ -315,14 +331,14 @@ try {
 	await desk.waitForTimeout(300)
 	assert.equal(await desk.getByRole('button', { name: 'Lo repetí' }).evaluate((button) => getComputedStyle(button).backgroundColor), 'rgb(16, 185, 129)', 'the chosen verdict is filled in')
 	await shot(desk, 'profesor-06-lo-repeti')
-	await desk.getByRole('button', { name: 'Volver a la lista' }).click()
-	await desk.locator('.bug-list[aria-label="Lo repetí"] .bug-cell', { hasText: 'Alumno QA' }).waitFor()
+	await desk.getByRole('button', { name: 'Volver' }).click()
+	await desk.locator('.bug-cell[data-status="repeated"]', { hasText: 'Alumno QA' }).waitFor()
 	await shot(desk, 'profesor-07-lista-despues')
 	// "No pude repetirlo" on another report.
 	await desk.locator('.bug-cell', { hasText: 'Beto Ensayo' }).click()
 	await desk.getByRole('button', { name: 'No pude repetirlo' }).click()
 	await desk.locator('.bug-state[data-status="failed"]').waitFor()
-	await desk.getByRole('button', { name: 'Volver a la lista' }).click()
+	await desk.getByRole('button', { name: 'Volver' }).click()
 
 	// Leo fills in an example himself, with the form the students use.
 	// The examples belong to the one teacher account, so a state used before has some of them filled in already.
@@ -345,6 +361,7 @@ try {
 	await desk.getByRole('button', { name: 'Enviar reporte' }).click()
 	await desk.locator('.bug-read .bug-report__title').waitFor()
 	await desk.locator('.bug-shots img').first().evaluate((image) => image.complete && image.naturalWidth > 0 || new Promise((resolve) => image.addEventListener('load', resolve)))
+	assert((await desk.locator('.bug-report__title').boundingBox()).y > 0, 'the example opens from its top')
 	await shot(desk, 'profesor-09-ejemplo-enviado')
 	assert.equal((await bugs(teacher)).demos.find((item) => item.number === demo).status, 'sent')
 

@@ -5,7 +5,8 @@ import { Icon } from '../components/Icon'
 import { portalRequest } from '../portal/api'
 
 export const fileUrl = (file: BugFile) => `/api/portal/bugs/files/${file.id}`
-export const TEACHER_STATUS: Record<BugStatus, string> = { none: 'Sin reporte', sent: 'Enviado', repeated: 'Lo repetí', failed: 'No pude repetirlo' }
+// Leo receives what the student sends: the same state, named from each side.
+export const TEACHER_STATUS: Record<BugStatus, string> = { none: 'Sin reporte', sent: 'Recibido', repeated: 'Lo repetí', failed: 'No pude repetirlo' }
 export const STUDENT_STATUS: Record<BugStatus, string> = { none: 'Sin enviar', sent: 'Enviado', repeated: 'Leo lo repitió', failed: 'Leo no pudo repetirlo' }
 
 /** One of the logo's shapes per state. The one waiting for Leo is the only one that moves. */
@@ -55,8 +56,18 @@ export function ReportBody({ report, follow = false }: { report: BugReport; foll
 	</article>
 }
 
-/** Leo's screen for following a report live: the whole width, type sized for a stream, and the verdict always at hand. */
-export function Reading({ report, onBack, onEdit, onChange }: { report: BugReport; onBack: () => void; onEdit?: () => void; onChange: (report: BugReport) => void }) {
+/** The case and its author, for the shell's heading. */
+export function ReadingTitle({ report }: { report: BugReport }) {
+	return <><span className="bug-tile">{report.caseNumber}</span>{report.author}</>
+}
+
+export function ReadingState({ report }: { report: BugReport }) {
+	const status = bugStatus(report)
+	return <span className="bug-state" data-status={status}><StatusMark status={status} />{TEACHER_STATUS[status]}</span>
+}
+
+/** Leo following a report live: type sized for a stream, each step to mark, and the verdict always at hand under the report. */
+export function Reading({ report, onChange }: { report: BugReport; onChange: (report: BugReport) => void }) {
 	const [note, setNote] = useState(report.note), [busy, setBusy] = useState(false), [error, setError] = useState('')
 	async function decide(verdict: BugVerdict) {
 		if (busy) return
@@ -67,21 +78,15 @@ export function Reading({ report, onBack, onEdit, onChange }: { report: BugRepor
 		catch (cause) { setError(cause instanceof Error ? cause.message : 'No pude guardar eso.') }
 		finally { setBusy(false) }
 	}
-	const status = bugStatus(report)
-	return <main className="bug-read" data-testid="bug-read">
-		<header className="bug-read__bar">
-			<button className="xp-icon-button" aria-label="Volver a la lista" title="Volver a la lista" onClick={onBack}><Icon name="arrowLeft" /></button>
-			<span className="bug-tile">{report.caseNumber}</span>
-			<strong>{report.author}</strong>
-			<span className="bug-state" data-status={status}><StatusMark status={status} />{TEACHER_STATUS[status]}</span>
-			{onEdit && <button className="portal-button" onClick={onEdit}>Corregir</button>}
-		</header>
+	return <div className="bug-read" data-testid="bug-read">
 		<ReportBody report={report} follow />
 		<footer className="bug-verdict">
 			{error && <p className="xp-error" role="alert">{error}</p>}
 			<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={NOTE_MAX} placeholder="Nota (opcional)" aria-label="Nota" />
-			<button data-verdict="repeated" aria-pressed={report.verdict === 'repeated'} disabled={busy} onClick={() => void decide('repeated')}><StatusMark status="repeated" />Lo repetí</button>
-			<button data-verdict="failed" aria-pressed={report.verdict === 'failed'} disabled={busy} onClick={() => void decide('failed')}><StatusMark status="failed" />No pude repetirlo</button>
+			<div className="bug-verdict__buttons">
+				<button data-verdict="repeated" aria-pressed={report.verdict === 'repeated'} disabled={busy} onClick={() => void decide('repeated')}><StatusMark status="repeated" />Lo repetí</button>
+				<button data-verdict="failed" aria-pressed={report.verdict === 'failed'} disabled={busy} onClick={() => void decide('failed')}><StatusMark status="failed" />No pude repetirlo</button>
+			</div>
 		</footer>
-	</main>
+	</div>
 }
