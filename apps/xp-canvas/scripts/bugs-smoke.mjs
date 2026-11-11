@@ -283,14 +283,19 @@ try {
 	assert.equal(await desk.locator('.bug-cell', { hasText: 'Zoe Aparte' }).count(), 0)
 	assert.deepEqual((await desk.locator('.bug-list h2').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')), ['Recibidos 4', 'Sin reporte 11', 'Tus ejemplos'])
 	// A verdict is a state of a received report, written on its tile; the ones waiting for Leo come first.
-	assert.deepEqual(await desk.locator('.bug-list[aria-label="Recibidos"] .bug-cell').evaluateAll((cells) => cells.map((cell) => [cell.dataset.status, cell.querySelector('.bug-cell__state')?.textContent ?? ''])), [['sent', ''], ['sent', ''], ['failed', 'No pude repetirlo'], ['repeated', 'Lo repetí']])
+	assert.deepEqual(await desk.locator('.bug-list[aria-label="Recibidos"] .bug-cell').evaluateAll((cells) => cells.map((cell) => [cell.dataset.status, cell.querySelector('.bug-cell__state')?.textContent ?? ''])), [['sent', 'Por probar'], ['sent', 'Por probar'], ['failed', 'No pude repetirlo'], ['repeated', 'Lo repetí']])
+	// Name, title and state start on one left edge in every tile, and the states of a row sit at one height.
+	const edges = await desk.locator('.bug-list[aria-label="Recibidos"] .bug-cell').evaluateAll((cells) => cells.map((cell) => { const box = (selector) => cell.querySelector(selector).getBoundingClientRect(), left = cell.getBoundingClientRect().left; return { lefts: ['strong', 'small', '.bug-cell__state'].map((selector) => Math.round(box(selector).left - left)), state: Math.round(box('.bug-cell__state').bottom) } }))
+	assert(edges.every((edge) => new Set(edge.lefts).size === 1 && edge.lefts[0] === edges[0].lefts[0]) && new Set(edges.map((edge) => edge.state)).size === 1, `the tiles line up: ${JSON.stringify(edges)}`)
+	// Leo's own examples wait for nobody: no state on them until he gives one a verdict.
+	assert.equal(await desk.locator('.bug-list[aria-label="Tus ejemplos"] .bug-mark, .bug-list[aria-label="Sin reporte"] .bug-mark').count(), 0)
 	assert.equal(await desk.locator('.bug-cell', { hasText: 'Luis Boceto' }).locator('small').innerText(), 'No ha entrado')
 	await shot(desk, 'profesor-01-lista')
 	await cell.click()
 	await desk.locator('.bug-read .bug-report__title').waitFor()
 	// The report opens inside the portal, sidebar and all, like every other section.
 	assert(await desk.locator('.board-sidebar').isVisible() && await desk.getByRole('heading', { level: 1, name: 'Alumno QA' }).isVisible())
-	assert.equal(await desk.locator('.bug-state').innerText(), 'Recibido')
+	assert.equal(await desk.locator('.bug-state').innerText(), 'Por probar')
 	// The two verdicts stay side by side on a laptop window too, and the note gives way.
 	for (const width of [1920, 1512, 1120, 900, 700]) {
 		await desk.setViewportSize({ width, height: width === 1920 ? 1080 : 700 })
@@ -362,8 +367,14 @@ try {
 	await desk.locator('.bug-read .bug-report__title').waitFor()
 	await desk.locator('.bug-shots img').first().evaluate((image) => image.complete && image.naturalWidth > 0 || new Promise((resolve) => image.addEventListener('load', resolve)))
 	assert((await desk.locator('.bug-report__title').boundingBox()).y > 0, 'the example opens from its top')
+	assert.equal(await desk.locator('.bug-state').count(), 0, 'an example has no state until Leo marks it')
 	await shot(desk, 'profesor-09-ejemplo-enviado')
 	assert.equal((await bugs(teacher)).demos.find((item) => item.number === demo).status, 'sent')
+	await desk.getByRole('button', { name: 'Volver' }).click()
+	const example = desk.locator('.bug-cell', { hasText: `Ejemplo ${demo}` })
+	await example.getByText('El aldeano no acepta esmeraldas').waitFor()
+	assert.equal(await example.locator('.bug-mark').count(), 0, 'a filled example shows no waiting mark')
+	await shot(desk, 'profesor-10-lista-con-ejemplo')
 
 	// --- Back at the student's desk: the verdict arrives on its own, and there is another case to take ---
 	await page.locator('.bug-outcome').getByText('Leo lo repitió').waitFor({ timeout: 20_000 })

@@ -122,16 +122,17 @@
 .bug-list h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 16px; font-weight: 400; }
 .bug-list h2 span { color: var(--xp-text-2); font-variant-numeric: tabular-nums; }
 .bug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
-.bug-cell { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: stretch; gap: 14px; min-height: 56px; padding: 0 16px 0 0; border: 1px solid var(--xp-line); background: #fff; color: inherit; font: inherit; text-align: left; }
+.bug-cell { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: stretch; gap: 14px; min-height: 64px; padding: 0 16px 0 0; border: 1px solid var(--xp-line); background: #fff; color: inherit; font: inherit; text-align: left; }
 button.bug-cell { cursor: pointer; transition: border-color 150ms ease, transform 120ms ease; }
 button.bug-cell:active { transform: scale(.98); }
 button.bug-cell:focus-visible { outline: 2px solid var(--xp-ink); outline-offset: 2px; }
-.bug-cell .bug-tile { width: 56px; height: 100%; min-height: 56px; aspect-ratio: auto; font-size: 22px; }
-.bug-cell .bug-mark { align-self: center; }
-.bug-cell__state { display: inline-flex; align-items: center; align-self: center; gap: 8px; font-size: 14px; white-space: nowrap; }
-.bug-grid[data-wide] { grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); }
+.bug-cell .bug-tile { width: 56px; height: 100%; min-height: 64px; aspect-ratio: auto; font-size: 22px; }
+/* The state is the tile's last line, on the same left edge as the name and the title, and at the same height across a row. */
+.bug-cell__state { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 5px; font-size: 14px; white-space: nowrap; }
+.bug-cell__state .bug-mark { width: 12px; height: 12px; }
+.bug-grid[data-wide] { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 .bug-cell[data-status='none'] .bug-tile { background: #eceff3; color: var(--xp-text-2); }
-.bug-cell__text { display: grid; align-content: center; gap: 3px; min-width: 0; padding: 9px 0; }
+.bug-cell__text { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding: 10px 0; }
 .bug-cell__text strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 /* The report's title in full, on two lines if it needs them: Leo picks the next report by it. */
 .bug-cell__text small { display: -webkit-box; overflow: hidden; color: #4b5563; font-size: 14px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

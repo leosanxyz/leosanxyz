@@ -103,7 +103,7 @@ function Demo({ number, reload }: { number: number; reload: () => Promise<void> 
 	const { report, setReport, error } = useReport('teacher', number), [editing, setEditing] = useState(false)
 	const back = () => navigate('/bugs')
 	const changed = (next: BugReport) => { setReport(next); setEditing(false); void reload().catch(() => {}) }
-	if (report && !editing) return <Shell onBack={back} title={<ReadingTitle report={report} />} actions={<><ReadingState report={report} />{report.verdict !== 'repeated' && <button className="portal-button" onClick={() => setEditing(true)}>Corregir</button>}</>}><Reading report={report} onChange={changed} /></Shell>
+	if (report && !editing) return <Shell onBack={back} title={<ReadingTitle report={report} />} actions={<>{report.verdict && <ReadingState report={report} />}{report.verdict !== 'repeated' && <button className="portal-button" onClick={() => setEditing(true)}>Corregir</button>}</>}><Reading report={report} onChange={changed} /></Shell>
 	return <Shell onBack={back}>{error ? <p className="xp-error" role="alert">{error}</p> : report !== undefined && <div className="bug-page">
 		<CaseHeading number={number}><h2>Caso {number}, de ejemplo</h2></CaseHeading>
 		<BugForm number={number} initial={report} onSent={(next) => { changed(next); toTop() }} onCancel={report ? () => setEditing(false) : undefined} />
@@ -134,7 +134,7 @@ function TeacherList({ state }: { state: BugsTeacherState }) {
 	</select></label>}>
 		{/* Everything received is one section; a verdict is a state inside it, not another list. */}
 		{received.length > 0 && <section className="bug-list" aria-label="Recibidos"><h2>Recibidos <span>{received.length}</span></h2>
-			<div className="bug-grid" data-wide>{received.map(({ student, summary }) => <Tile key={`${student.id}/${summary.number}`} summary={summary} name={student.name} title={summary.title} onOpen={() => navigate(`/bugs/${summary.number}/${student.id}`)} />)}</div>
+			<div className="bug-grid" data-wide>{received.map(({ student, summary }) => <Tile key={`${student.id}/${summary.number}`} summary={summary} name={student.name} title={summary.title} queued onOpen={() => navigate(`/bugs/${summary.number}/${student.id}`)} />)}</div>
 		</section>}
 		{missing.length > 0 && <section className="bug-list" aria-label="Sin reporte"><h2>Sin reporte <span>{missing.length}</span></h2>
 			<div className="bug-grid">{missing.map(({ student, summary }) => <Tile key={`${student.id}/${summary?.number ?? ''}`} summary={summary} name={student.name} />)}</div>
@@ -146,9 +146,13 @@ function TeacherList({ state }: { state: BugsTeacherState }) {
 	</Shell>
 }
 
-/** One case in Leo's list. Without `summary`, the student has not opened the page yet and has no case. */
-function Tile({ summary, name, title, onOpen }: { summary: BugSummary | null; name: string; title?: string; onOpen?: () => void }) {
+/**
+ * One case in Leo's list: name, title and state share one left edge. Without `summary`, the student has not opened the page yet
+ * and has no case. `queued` is for the students' reports, where one without a verdict is waiting for Leo; his own examples wait for nobody.
+ */
+function Tile({ summary, name, title, queued, onOpen }: { summary: BugSummary | null; name: string; title?: string; queued?: boolean; onOpen?: () => void }) {
 	const status = summary?.status ?? 'none'
-	const content = <><span className="bug-tile">{summary?.number}</span><span className="bug-cell__text"><strong>{name}</strong>{(title || !summary) && <small>{title || 'No ha entrado'}</small>}</span>{status === 'repeated' || status === 'failed' ? <span className="bug-cell__state"><StatusMark status={status} />{TEACHER_STATUS[status]}</span> : <StatusMark status={status} />}</>
+	const stated = status === 'repeated' || status === 'failed' || (status === 'sent' && queued)
+	const content = <><span className="bug-tile">{summary?.number}</span><span className="bug-cell__text"><strong>{name}</strong>{(title || !summary) && <small>{title || 'No ha entrado'}</small>}{stated && <span className="bug-cell__state"><StatusMark status={status} />{TEACHER_STATUS[status]}</span>}</span></>
 	return onOpen ? <button className="bug-cell" data-status={status} onClick={onOpen}>{content}</button> : <div className="bug-cell" data-status={status}>{content}</div>
 }

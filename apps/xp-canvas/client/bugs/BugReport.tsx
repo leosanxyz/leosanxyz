@@ -5,8 +5,8 @@ import { Icon } from '../components/Icon'
 import { portalRequest } from '../portal/api'
 
 export const fileUrl = (file: BugFile) => `/api/portal/bugs/files/${file.id}`
-// Leo receives what the student sends: the same state, named from each side.
-export const TEACHER_STATUS: Record<BugStatus, string> = { none: 'Sin reporte', sent: 'Recibido', repeated: 'Lo repetí', failed: 'No pude repetirlo' }
+// A report without a verdict is, for the student, sent; for Leo, one he has yet to try.
+export const TEACHER_STATUS: Record<BugStatus, string> = { none: 'Sin reporte', sent: 'Por probar', repeated: 'Lo repetí', failed: 'No pude repetirlo' }
 export const STUDENT_STATUS: Record<BugStatus, string> = { none: 'Sin enviar', sent: 'Enviado', repeated: 'Leo lo repitió', failed: 'Leo no pudo repetirlo' }
 
 /** One of the logo's shapes per state. The one waiting for Leo is the only one that moves. */
