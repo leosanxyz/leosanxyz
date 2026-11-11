@@ -47,7 +47,7 @@ export function BugForm({ number, initial, onSent, onCancel }: { number: number;
 	const [draft, setDraft] = useState<BugDraft>(() => storedDraft(key) ?? (initial ? { title: initial.title, actual: initial.actual, expected: initial.expected, steps: initial.steps, unless: initial.unless, frequency: initial.frequency, evidence: initial.evidence } : emptyDraft()))
 	const [checked, setChecked] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
 	const [uploads, setUploads] = useState<{ key: number; name: string; progress: number }[]>([]), [fileError, setFileError] = useState('')
-	const picker = useRef<HTMLInputElement>(null)
+	const picker = useRef<HTMLInputElement>(null), actions = useRef<HTMLDivElement>(null)
 	// Uploads finish one after another; the ref is the list they add to, without waiting for a render.
 	const evidence = useRef(draft.evidence)
 	useEffect(() => { try { localStorage.setItem(key, JSON.stringify(draft)) } catch { /* Without storage the form still works. */ } }, [draft, key])
@@ -85,7 +85,8 @@ export function BugForm({ number, initial, onSent, onCancel }: { number: number;
 		event.preventDefault(); if (busy) return
 		setChecked(true); setError('')
 		const missing = reportProblems(draft)
-		if (missing.length) { focus(missing[0]); return }
+		// The list of what is missing opens right above the button, where the student is looking; the page follows it down.
+		if (missing.length) { requestAnimationFrame(() => actions.current?.scrollIntoView({ block: 'end' })); return }
 		if (uploads.length) { setError(`Espera a que termine de subir ${uploads[0].name}.`); return }
 		setBusy(true)
 		try {
@@ -100,7 +101,7 @@ export function BugForm({ number, initial, onSent, onCancel }: { number: number;
 		// Enter in a one-line field would send a half-written report.
 		onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault() }}
 		onPaste={(event) => { const files = [...event.clipboardData.files]; if (files.length) { event.preventDefault(); void addFiles(files) } }}>
-		<label>Título<small>En una línea.</small>
+		<label>Título
 			<input id="bug-title" value={draft.title} onChange={(event) => set({ title: event.target.value })} maxLength={TITLE_MAX} autoComplete="off" {...invalid('title')} />{complaint('title')}</label>
 		<label>Qué pasa
 			<textarea id="bug-actual" value={draft.actual} onChange={(event) => set({ actual: event.target.value })} maxLength={TEXT_MAX} {...invalid('actual')} />{complaint('actual')}</label>
@@ -126,15 +127,15 @@ export function BugForm({ number, initial, onSent, onCancel }: { number: number;
 		</fieldset>
 		<fieldset><legend>Evidencia<small>Al menos una captura. Puedes pegarla aquí con Ctrl+V.</small></legend>
 			<div className="bug-form__drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void addFiles([...event.dataTransfer.files]) }}>
-				{draft.evidence.map((file, index) => <figure key={file.id}>
+				{draft.evidence.map((file, index) => <figure key={file.id} data-kind={file.kind}>
 					{file.kind === 'image' ? <img src={fileUrl(file)} alt={`Captura ${index + 1}`} /> : <video src={fileUrl(file)} preload="metadata" muted />}
-					<button type="button" className="xp-icon-button" aria-label={`Quitar ${file.kind === 'image' ? 'la captura' : 'el video'} ${file.name}`} title="Quitar" onClick={() => setEvidence(draft.evidence.filter((item) => item.id !== file.id))}><Icon name="close" size={16} /></button>
+					<button type="button" className="xp-icon-button" aria-label={`Quitar ${file.kind === 'image' ? 'la captura' : 'el video'} ${file.name}`} title="Quitar" onClick={() => { setEvidence(draft.evidence.filter((item) => item.id !== file.id)); void portalRequest(`bugs/files/${file.id}`, 'DELETE').catch(() => {}) }}><Icon name="close" size={16} /></button>
 				</figure>)}
 				{uploads.map((upload) => <figure key={upload.key} className="bug-form__uploading" role="status" aria-label={`Subiendo ${upload.name}`}><progress value={upload.progress} />{Math.round(upload.progress * 100)}%</figure>)}
 				<button type="button" id="bug-evidence" className="bug-form__pick" onClick={() => picker.current?.click()} {...invalid('evidence')}><Icon name="plus" />Subir captura o video</button>
 				<input ref={picker} type="file" hidden multiple accept={[...BUG_IMAGE_TYPES, ...BUG_VIDEO_TYPES].join(',')} onChange={(event) => { void addFiles([...event.target.files ?? []]); event.target.value = '' }} />
 			</div>
-			<p className="bug-form__limits">Hasta {IMAGES_MAX} capturas PNG o JPG de {megabytes(BUG_IMAGE_BYTES)} MB cada una. El video es opcional: uno solo, MP4 o WebM, de hasta {megabytes(BUG_VIDEO_BYTES)} MB.</p>
+			<p className="bug-form__limits">Capturas PNG o JPG de hasta {megabytes(BUG_IMAGE_BYTES)} MB, máximo {IMAGES_MAX}. El video es opcional: uno, MP4 o WebM, de hasta {megabytes(BUG_VIDEO_BYTES)} MB.</p>
 			{fileError && <p className="xp-error" role="alert">{fileError}</p>}
 			{complaint('evidence')}
 		</fieldset>
@@ -142,7 +143,7 @@ export function BugForm({ number, initial, onSent, onCancel }: { number: number;
 			<ul>{problems.map((item) => <li key={fieldId(item)}><button type="button" onClick={() => focus(item)}>{item.message}</button></li>)}</ul>
 		</div>}
 		{error && <p className="xp-error" role="alert">{error}</p>}
-		<div className="bug-form__actions">
+		<div className="bug-form__actions" ref={actions}>
 			{onCancel && <button type="button" className="portal-button" disabled={busy} onClick={() => { forget(); onCancel() }}>Cancelar</button>}
 			<button className="xp-primary" disabled={busy}>{busy ? 'Enviando…' : initial ? 'Reenviar reporte' : 'Enviar reporte'}</button>
 		</div>

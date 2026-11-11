@@ -85,12 +85,19 @@ describe('cases of the bug hunt', () => {
 		expect(db.prepare('SELECT COUNT(*) AS count FROM bug_cases').get()).toEqual({ count: 1 })
 	})
 	it('waits for the welcome and gives another case only after a report, one nobody holds', async () => {
-		const { student, call, caseOf, reported } = portal()
+		const { teacher, student, call, caseOf, reported } = portal()
 		expect((await call(student(1, 'a', false), 'GET', '')).status).toBe(403)
 		const ana = student(2), luis = student(3), taken = await caseOf(luis)
 		const first = await caseOf(ana)
 		expect((await call(ana, 'POST', '/cases')).error).toBe('Primero envía el reporte del caso que tienes.')
 		await reported(ana)
+		// A report Leo could not repeat comes first.
+		const judge = (verdict: string | null) => call(teacher, 'POST', `/reports/${ana.user.id}/${first}/verdict`, { verdict, note: '', revision: 1 })
+		await judge('failed')
+		expect((await call<BugsStudentState>(ana, 'GET', '')).data.canTakeAnother).toBe(false)
+		expect((await call(ana, 'POST', '/cases')).error).toBe('Primero corrige el reporte que Leo no pudo repetir.')
+		await judge(null)
+		expect((await call<BugsStudentState>(ana, 'GET', '')).data.canTakeAnother).toBe(true)
 		const more = await call<BugsStudentState>(ana, 'POST', '/cases')
 		const cases = more.data.cases.map((item) => item.number)
 		expect([more.status, cases.length, cases[0], more.data.canTakeAnother]).toEqual([201, 2, first, false])
@@ -156,6 +163,29 @@ describe('reports of the bug hunt', () => {
 		expect((await call(ana, 'PUT', `/reports/${number}`, { ...REPORT, evidence: [next] })).error).toBe('Leo ya repitió este bug con tu reporte. Ya no hace falta corregirlo.')
 		// Leo can take a verdict back.
 		expect((await verdict({ verdict: null, note: '', revision: 2 })).data.report.verdict).toBeNull()
+	})
+	it('keeps the evidence of the report that stays when two resends cross', async () => {
+		const { files, student, call, upload, reported } = portal()
+		const ana = student(1), { number, file } = await reported(ana)
+		const other = (await upload(ana, number)).data
+		const statuses = (await Promise.all([file, other].map((evidence) => call(ana, 'PUT', `/reports/${number}`, { ...REPORT, evidence: [evidence] })))).map((result) => result.status)
+		const stored = (await call<{ report: BugReport }>(ana, 'GET', `/reports/${ana.user.id}/${number}`)).data.report
+		expect(statuses).toContain(200)
+		expect([...files.keys()]).toEqual(stored.evidence.map((item) => `bugs/${item.id}`))
+		expect((await call(ana, 'GET', `/files/${stored.evidence[0].id}`)).status).toBe(200)
+	})
+	it('frees the room of a capture the student takes out, but not one the sent report still shows', async () => {
+		const { files, student, call, caseOf, upload, reported } = portal()
+		const ana = student(1), luis = student(2), number = await caseOf(ana)
+		for (let count = 0; count < 12; count++) {
+			const { id } = (await upload(ana, number)).data
+			expect((await call(luis, 'DELETE', `/files/${id}`)).status).toBe(404)
+			expect((await call(ana, 'DELETE', `/files/${id}`)).status).toBe(200)
+		}
+		expect(files.size).toBe(0)
+		const { file } = await reported(ana)
+		expect((await call(ana, 'DELETE', `/files/${file.id}`)).status).toBe(200)
+		expect((await call(ana, 'GET', `/files/${file.id}`)).status).toBe(200)
 	})
 	it('shows Leo every student with their case and state, and keeps his examples to cases 1 to 3', async () => {
 		const { db, teacher, student, call, upload, caseOf, reported } = portal()

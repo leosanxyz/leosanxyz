@@ -15,9 +15,11 @@ export function StatusMark({ status }: { status: BugStatus }) {
 
 /** The report as it is read. With `follow`, each step is a button: Leo marks the ones he has done while the group watches. */
 export function ReportBody({ report, follow = false }: { report: BugReport; follow?: boolean }) {
-	const [done, setDone] = useState(new Set<number>()), [zoom, setZoom] = useState<BugFile | null>(null)
+	// `zoom` is the capture open at full screen, by its place among the captures.
+	const [done, setDone] = useState(new Set<number>()), [zoom, setZoom] = useState<number | null>(null)
 	const toggle = (index: number) => setDone((previous) => { const next = new Set(previous); if (!next.delete(index)) next.add(index); return next })
 	const images = report.evidence.filter((file) => file.kind === 'image'), videos = report.evidence.filter((file) => file.kind === 'video')
+	const turn = (by: number) => setZoom((at) => at === null ? at : (at + by + images.length) % images.length)
 	return <article className="bug-report" data-follow={follow || undefined}>
 		<h2 className="bug-report__title">{report.title}</h2>
 		<div className="bug-report__pair">
@@ -34,14 +36,20 @@ export function ReportBody({ report, follow = false }: { report: BugReport; foll
 			<section><h3>Cada cuánto pasa</h3><p>{FREQUENCY_LABEL[report.frequency]}</p></section>
 		</div>
 		<section><h3>Evidencia</h3>
-			<div className="bug-shots">{images.map((file, index) => <button type="button" key={file.id} onClick={() => setZoom(file)} aria-label={`Ver la captura ${index + 1} en grande`}><img src={fileUrl(file)} alt={`Captura ${index + 1}`} /></button>)}</div>
+			<div className="bug-shots">{images.map((file, index) => <button type="button" key={file.id} onClick={() => setZoom(index)} aria-label={`Ver la captura ${index + 1} en grande`}><img src={fileUrl(file)} alt={`Captura ${index + 1}`} /></button>)}</div>
 			{videos.map((file) => <video className="bug-video" key={file.id} src={fileUrl(file)} controls preload="metadata" />)}
 		</section>
 		<Dialog.Root open={zoom !== null} onOpenChange={(open) => { if (!open) setZoom(null) }}><Dialog.Portal>
 			<Dialog.Overlay className="bug-zoom-scrim" />
-			<Dialog.Content className="bug-zoom" aria-describedby={undefined} onClick={() => setZoom(null)}>
+			<Dialog.Content className="bug-zoom" aria-describedby={undefined} onClick={() => setZoom(null)} onKeyDown={(event) => { if (event.key === 'ArrowRight') turn(1); else if (event.key === 'ArrowLeft') turn(-1) }}>
 				<Dialog.Title className="xp-sr-only">Captura en grande</Dialog.Title>
-				{zoom && <img src={fileUrl(zoom)} alt="" />}
+				{zoom !== null && images[zoom] && <img src={fileUrl(images[zoom])} alt={`Captura ${zoom + 1}`} />}
+				<Dialog.Close className="xp-icon-button bug-zoom__close" aria-label="Cerrar"><Icon name="close" /></Dialog.Close>
+				{zoom !== null && images.length > 1 && <div className="bug-zoom__turn" onClick={(event) => event.stopPropagation()}>
+					<button className="xp-icon-button" aria-label="Captura anterior" onClick={() => turn(-1)}><Icon name="back" /></button>
+					<span>{zoom + 1} de {images.length}</span>
+					<button className="xp-icon-button" aria-label="Captura siguiente" onClick={() => turn(1)}><Icon name="chevron" /></button>
+				</div>}
 			</Dialog.Content>
 		</Dialog.Portal></Dialog.Root>
 	</article>
@@ -72,8 +80,8 @@ export function Reading({ report, onBack, onEdit, onChange }: { report: BugRepor
 		<footer className="bug-verdict">
 			{error && <p className="xp-error" role="alert">{error}</p>}
 			<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={NOTE_MAX} placeholder="Nota (opcional)" aria-label="Nota" />
-			<button data-verdict="repeated" aria-pressed={report.verdict === 'repeated'} disabled={busy} onClick={() => void decide('repeated')}>Lo repetí</button>
-			<button data-verdict="failed" aria-pressed={report.verdict === 'failed'} disabled={busy} onClick={() => void decide('failed')}>No pude repetirlo</button>
+			<button data-verdict="repeated" aria-pressed={report.verdict === 'repeated'} disabled={busy} onClick={() => void decide('repeated')}><StatusMark status="repeated" />Lo repetí</button>
+			<button data-verdict="failed" aria-pressed={report.verdict === 'failed'} disabled={busy} onClick={() => void decide('failed')}><StatusMark status="failed" />No pude repetirlo</button>
 		</footer>
 	</main>
 }

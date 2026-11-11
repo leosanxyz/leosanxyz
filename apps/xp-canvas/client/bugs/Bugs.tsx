@@ -73,11 +73,12 @@ function OwnCase({ item, reload, children }: { item: BugCase; reload: () => Prom
 	const status = bugStatus(report)
 	return <>
 		<div className="bug-outcome" data-status={status} role="status">
-			<strong><StatusMark status={status} />{STUDENT_STATUS[status]}</strong>
-			{report.note && <p>{report.note}</p>}
+			<div><strong><StatusMark status={status} />{STUDENT_STATUS[status]}</strong>
+				{status === 'sent' ? <p>A las {new Date(report.updatedAt).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}. Leo lo va a seguir tal cual en clase.</p> : report.note && <p>{report.note}</p>}
+			</div>
+			<div className="bug-outcome__actions">{children}{status !== 'repeated' && <button className={status === 'failed' ? 'xp-primary' : 'portal-button'} onClick={() => setEditing(true)}>Corregir</button>}</div>
 		</div>
 		<ReportBody report={report} />
-		<div className="bug-form__actions">{children}{status !== 'repeated' && <button className="xp-primary" onClick={() => setEditing(true)}>Corregir</button>}</div>
 	</>
 }
 
@@ -124,14 +125,10 @@ function TeacherList({ state }: { state: BugsTeacherState }) {
 	const choose = (next: string) => { setGroup(next); try { localStorage.setItem(GROUP_KEY, next) } catch { /* The choice lasts for this visit. */ } }
 	const rows = state.students.filter((student) => (student.groupId ?? '') === group)
 		.flatMap((student) => (student.cases.length ? student.cases : [null]).map((summary) => ({ student, summary })))
-	const reports = rows.filter((row) => row.summary && row.summary.status !== 'none').length
 	return <Shell onBack={() => navigate('/')} actions={state.groups.length > 0 && <label className="bug-group">Grupo <select value={group} onChange={(event) => choose(event.target.value)}>
 		{state.groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
 		{state.students.some((student) => !student.groupId) && <option value="">Sin grupo</option>}
 	</select></label>}>
-		<section className="bug-list" aria-label="Tus ejemplos"><h2>Tus ejemplos</h2>
-			<div className="bug-grid">{state.demos.map((summary) => <Tile key={summary.number} summary={summary} name={`Ejemplo ${summary.number}`} title={summary.title} onOpen={() => navigate(`/bugs/${summary.number}`)} />)}</div>
-		</section>
 		{ORDER.map((status) => {
 			const cells = rows.filter((row) => (row.summary?.status ?? 'none') === status).sort((a, b) => (a.summary?.updatedAt ?? 0) - (b.summary?.updatedAt ?? 0))
 			if (!cells.length) return null
@@ -141,13 +138,15 @@ function TeacherList({ state }: { state: BugsTeacherState }) {
 			</section>
 		})}
 		{!rows.length && <p className="board-empty">Este grupo no tiene alumnos.</p>}
-		{rows.length > 0 && <p className="bug-count" role="status">{reports} de {rows.length} {rows.length === 1 ? 'reporte' : 'reportes'}</p>}
+		<section className="bug-list" aria-label="Tus ejemplos"><h2>Tus ejemplos</h2>
+			<div className="bug-grid">{state.demos.map((summary) => <Tile key={summary.number} summary={summary} name={`Ejemplo ${summary.number}`} title={summary.title} onOpen={() => navigate(`/bugs/${summary.number}`)} />)}</div>
+		</section>
 	</Shell>
 }
 
 /** One case in Leo's list. Without `summary`, the student has not opened the page yet and has no case. */
 function Tile({ summary, name, title, onOpen }: { summary: BugSummary | null; name: string; title?: string; onOpen?: () => void }) {
 	const status = summary?.status ?? 'none'
-	const content = <><span className="bug-tile">{summary?.number ?? '·'}</span><span className="bug-cell__text"><strong>{name}</strong><small>{title || (summary ? TEACHER_STATUS[status] : 'No ha entrado')}</small></span><StatusMark status={status} /></>
+	const content = <><span className="bug-tile">{summary?.number}</span><span className="bug-cell__text"><strong>{name}</strong>{(title || !summary) && <small>{title || 'No ha entrado'}</small>}</span><StatusMark status={status} /></>
 	return onOpen ? <button className="bug-cell" data-status={status} onClick={onOpen}>{content}</button> : <div className="bug-cell" data-status={status}>{content}</div>
 }

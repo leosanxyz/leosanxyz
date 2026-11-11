@@ -14,6 +14,8 @@ type FileRow = BugFile & { user_id: string; case_number: number; mime: string }
 
 const REPORT = 'SELECT r.*, u.name FROM bug_reports r JOIN users u ON u.id = r.user_id'
 const fileKey = (id: string) => `bugs/${id}`
+/** The ids of the files a stored report shows; binds the report's user and case. */
+const SHOWN = "SELECT json_extract(shown.value, '$.id') FROM bug_reports report, json_each(report.report_json, '$.evidence') shown WHERE report.user_id = ? AND report.case_number = ?"
 const random = (below: number) => Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296 * below)
 
 function toReport(row: ReportRow): BugReport {
@@ -53,7 +55,8 @@ async function studentState(session: AuthSession, env: CanvasEnv): Promise<BugsS
 	if (!numbers.length && await assign(env, userId, group, 0)) numbers = await caseNumbers(env, userId)
 	const { results } = await portalDb(env).prepare(`${REPORT} WHERE r.user_id = ?`).bind(userId).all<ReportRow>()
 	const cases = numbers.map((number) => { const row = results.find((item) => item.case_number === number); return { number, report: row ? toReport(row) : null } })
-	return { role: 'student', cases, canTakeAnother: cases.length > 0 && cases.every((item) => item.report) && (await freeCases(env, group)).length > 0 }
+	// Another case is for whoever is done with theirs: every report sent, and none that Leo could not repeat still waiting for its correction.
+	return { role: 'student', cases, canTakeAnother: cases.length > 0 && cases.every((item) => item.report && item.report.verdict !== 'failed') && (await freeCases(env, group)).length > 0 }
 }
 
 async function teacherState(env: CanvasEnv): Promise<BugsTeacherState> {
@@ -111,18 +114,33 @@ async function saveReport(request: Request, session: AuthSession, env: CanvasEnv
 	if (draft.evidence.filter((file) => file.kind === 'image').length > IMAGES_MAX || draft.evidence.filter((file) => file.kind === 'video').length > VIDEOS_MAX) throw new PortalError(400, `Un reporte lleva hasta ${IMAGES_MAX} capturas y un video.`)
 	const problems = reportProblems(draft)
 	if (problems.length) throw new PortalError(400, problems.map((problem) => problem.message).join(' '))
-	const now = Date.now()
+	const now = Date.now(), ids = draft.evidence.map((file) => file.id)
+	// One transaction: the report goes in only while every file it shows is still there, and then the files the stored report
+	// does not show go away. Two resends that cross cannot leave a report pointing at a capture the other one deleted.
 	// A resend is a new report for Leo to follow, so the verdict on the old text goes. One he already repeated stays as it is.
-	const saved = await db.prepare(`INSERT INTO bug_reports (user_id, case_number, report_json, sent_at, updated_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(user_id, case_number) DO UPDATE SET report_json = excluded.report_json, updated_at = excluded.updated_at, revision = revision + 1, verdict = NULL, note = ''
-		WHERE verdict IS NOT 'repeated'`).bind(userId, number, JSON.stringify(draft), now, now).run()
-	if (!saved.meta.changes) throw new PortalError(409, 'Leo ya repitió este bug con tu reporte. Ya no hace falta corregirlo.')
-	const unused = files.filter((file) => !evidence.includes(file.id))
-	if (unused.length) {
-		await db.batch(unused.map((file) => db.prepare('DELETE FROM bug_files WHERE id = ?').bind(file.id)))
-		await env.TLDRAW_BUCKET.delete(unused.map((file) => fileKey(file.id)))
-	}
-	return json({ report: await readReport(env, userId, number) })
+	const [saved] = await db.batch([
+		db.prepare(`INSERT INTO bug_reports (user_id, case_number, report_json, sent_at, updated_at)
+			SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM bug_files WHERE user_id = ? AND case_number = ? AND id IN (${ids.map(() => '?').join(',')})) = ?
+			ON CONFLICT(user_id, case_number) DO UPDATE SET report_json = excluded.report_json, updated_at = excluded.updated_at, revision = revision + 1, verdict = NULL, note = ''
+			WHERE verdict IS NOT 'repeated'`).bind(userId, number, JSON.stringify(draft), now, now, userId, number, ...ids, ids.length),
+		db.prepare(`DELETE FROM bug_files WHERE user_id = ? AND case_number = ? AND EXISTS (SELECT 1 FROM bug_reports WHERE user_id = ? AND case_number = ?) AND id NOT IN (${SHOWN})`).bind(userId, number, userId, number, userId, number),
+	])
+	const { results: kept } = await db.prepare('SELECT id FROM bug_files WHERE user_id = ? AND case_number = ?').bind(userId, number).all<{ id: string }>()
+	const gone = files.filter((file) => !kept.some((item) => item.id === file.id))
+	if (gone.length) await env.TLDRAW_BUCKET.delete(gone.map((file) => fileKey(file.id)))
+	const report = await readReport(env, userId, number)
+	if (!saved.meta.changes) throw new PortalError(report?.verdict === 'repeated' ? 409 : 400, report?.verdict === 'repeated' ? 'Leo ya repitió este bug con tu reporte. Ya no hace falta corregirlo.' : 'Una evidencia ya no está guardada. Quítala y súbela otra vez.')
+	return json({ report })
+}
+
+/** Takes back an upload the student removed from the form, so it stops counting against the case. A file the sent report still shows stays until a resend drops it. */
+async function discard(session: AuthSession, env: CanvasEnv, id: string) {
+	const db = portalDb(env)
+	const file = await db.prepare('SELECT user_id, case_number FROM bug_files WHERE id = ?').bind(id).first<{ user_id: string; case_number: number }>()
+	if (!file || file.user_id !== session.user.id) throw new PortalError(404, 'Este archivo no está disponible.')
+	const removed = await db.prepare(`DELETE FROM bug_files WHERE id = ? AND id NOT IN (${SHOWN})`).bind(id, file.user_id, file.case_number).run()
+	if (removed.meta.changes) await env.TLDRAW_BUCKET.delete(fileKey(id))
+	return json({ ok: true })
 }
 
 async function readReport(env: CanvasEnv, userId: string, number: number) {
@@ -185,13 +203,15 @@ export async function handleBugsRequest(request: Request, session: AuthSession, 
 	if (route === '' && method === 'GET') return json(teacher ? await teacherState(env) : await studentState(session, env))
 	if (route === '/cases' && method === 'POST' && !teacher) {
 		const numbers = await caseNumbers(env, session.user.id)
-		const { results } = await portalDb(env).prepare('SELECT case_number FROM bug_reports WHERE user_id = ?').bind(session.user.id).all<{ case_number: number }>()
+		const { results } = await portalDb(env).prepare('SELECT case_number, verdict FROM bug_reports WHERE user_id = ?').bind(session.user.id).all<{ case_number: number; verdict: BugVerdict | null }>()
 		if (!numbers.length || numbers.some((number) => !results.some((row) => row.case_number === number))) throw new PortalError(409, 'Primero envía el reporte del caso que tienes.')
+		if (results.some((row) => row.verdict === 'failed')) throw new PortalError(409, 'Primero corrige el reporte que Leo no pudo repetir.')
 		if (!await assign(env, session.user.id, session.groupId ?? '', numbers.length)) throw new PortalError(409, 'Ya no quedan casos libres.')
 		return json(await studentState(session, env), 201)
 	}
 	const files = /^\/files(?:\/([a-f0-9-]{36}))?$/.exec(route)
 	if (files?.[1] && method === 'GET') return download(request, session, env, files[1])
+	if (files?.[1] && method === 'DELETE') return discard(session, env, files[1])
 	if (files && !files[1] && method === 'POST') return upload(request, session, env, Number(new URL(request.url).searchParams.get('case')))
 	const own = /^\/reports\/(\d{1,2})$/.exec(route)
 	if (own && method === 'PUT') return saveReport(request, session, env, Number(own[1]))

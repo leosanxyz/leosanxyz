@@ -17,6 +17,8 @@ const watch = (page) => { page.on('pageerror', (error) => errors.push(String(err
 /** Every screen is saved, and none of them may show the game character's name. */
 const shot = async (page, name) => {
 	assert.doesNotMatch(await page.locator('body').innerText(), /leito/i, `${name} shows a word that must stay out of the page`)
+	// Entrances and state changes finish before the picture.
+	await page.waitForTimeout(700)
 	await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 const NAMES = ['Alumno QA', 'Ana Prueba', 'Beto Ensayo', 'Caro Muestra', 'Dani Ficticio', 'Eli Ejemplo', 'Fer Simulado', 'Gabi Demo', 'Hugo Inventado', 'Iris Maqueta', 'Juan Modelo', 'Kari Borrador', 'Luis Boceto', 'Mar Plantilla']
@@ -156,10 +158,14 @@ try {
 	assert.equal((await upload(teacher, 4, png)).status(), 404)
 
 	// More of the group in different states, so Leo's list looks like a class in progress.
-	for (const [student, title, outcome] of [[beto, 'El horno no prende con carbón', null], [caro, 'La cama no deja dormir de noche', 'failed']]) {
+	const OTHERS = [
+		[beto, null, { title: 'El horno no prende con carbón', actual: 'Pongo carbón y hierro en el horno y la flecha nunca avanza.', expected: 'El horno debería prender y fundir el hierro.', steps: ['Abre el horno de la cocina', 'Pon carbón abajo y hierro arriba', 'Espera diez segundos'], unless: 'Con madera en lugar de carbón sí prende.', frequency: 'always' }],
+		[caro, 'failed', { title: 'La cama no deja dormir de noche', actual: 'Le doy clic a la cama cuando ya es de noche y no pasa nada.', expected: 'Debería dormir y amanecer.', steps: ['Espera a que se haga de noche', 'Dale clic derecho a la cama roja'], unless: 'La cama azul del segundo piso sí funciona.', frequency: 'sometimes' }],
+	]
+	for (const [student, outcome, report] of OTHERS) {
 		const file = await (await upload(student.context, student.number, png)).json()
-		assert.equal((await send(student.context, student.number, { ...REPORT, title, evidence: [file] })).status(), 200)
-		if (outcome) assert.equal((await verdict(student, { verdict: outcome, note: 'Dormí sin problema la primera noche.', revision: 1 })).status(), 200)
+		assert.equal((await send(student.context, student.number, { ...report, evidence: [file] })).status(), 200)
+		if (outcome) assert.equal((await verdict(student, { verdict: outcome, note: 'Dormí sin problema la primera noche. ¿En cuál cama fue?', revision: 1 })).status(), 200)
 	}
 
 	// --- The student's walk, in the browser ---
@@ -180,10 +186,13 @@ try {
 	await page.getByRole('button', { name: 'Enviar reporte' }).click()
 	const missing = page.locator('.bug-form__missing li')
 	assert.deepEqual(await missing.allInnerTexts(), ['Ponle un título a tu reporte.', 'Cuenta qué pasa.', 'Di qué debería pasar.', 'Escribe al menos dos pasos para repetirlo.', 'Cuenta algo parecido que sí funciona bien.', 'Elige cada cuánto pasa.', 'Sube al menos una captura.'])
-	assert.equal(await page.evaluate(() => document.activeElement?.id), 'bug-title', 'the first missing field takes the focus')
-	await page.locator('.bug-form__missing').scrollIntoViewIfNeeded()
+	// The list stays by the button, where the student is looking, and each line leads to its field.
+	await page.waitForTimeout(200)
+	assert.deepEqual(await page.evaluate(() => { const box = document.querySelector('.bug-form__missing').getBoundingClientRect(); return [box.top >= 0, box.bottom <= innerHeight] }), [true, true], 'what is missing is on screen, whole')
 	await shot(page, 'alumno-03-incompleto')
 	assert.equal((await bugs(qa.context)).cases[0].report, null)
+	await missing.first().getByRole('button').click()
+	assert.equal(await page.evaluate(() => document.activeElement?.id), 'bug-title', 'a line of the list leads to its field')
 
 	await page.locator('#bug-title').fill(REPORT.title)
 	await page.locator('#bug-actual').fill(REPORT.actual)
@@ -211,6 +220,15 @@ try {
 		document.querySelector('#bug-unless').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
 	}, [...png])
 	await page.locator('.bug-form__drop figure img').nth(1).waitFor()
+	// A capture taken out stops counting against the case.
+	await files.setInputFiles({ name: 'de-mas.png', mimeType: 'image/png', buffer: png })
+	const extra = page.locator('.bug-form__drop figure img').nth(2)
+	await extra.waitFor()
+	const extraUrl = new URL(await extra.getAttribute('src'), baseURL).pathname
+	assert.equal((await qa.context.request.get(extraUrl)).status(), 200)
+	await page.getByRole('button', { name: 'Quitar la captura de-mas.png' }).click()
+	assert.equal(await page.locator('.bug-form__drop figure').count(), 2)
+	await assert.doesNotReject(async () => { for (let tries = 0; (await qa.context.request.get(extraUrl)).status() !== 404; tries++) { if (tries > 20) throw new Error('the removed capture is still stored'); await page.waitForTimeout(100) } })
 	await files.setInputFiles({ name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') })
 	await page.getByText('Ese archivo no sirve aquí. Sube capturas PNG o JPG, o un video MP4 o WebM.').waitFor()
 	if (mp4) {
@@ -252,7 +270,7 @@ try {
 	// Every student of the group is listed with their case and state; the other group's are not.
 	assert.equal(await desk.locator('.bug-list:not([aria-label="Tus ejemplos"]) .bug-cell').count(), NAMES.length + 1, 'fourteen students, one of them with two cases')
 	assert.equal(await desk.locator('.bug-cell', { hasText: 'Zoe Aparte' }).count(), 0)
-	assert.deepEqual((await desk.locator('.bug-list h2').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')), ['Tus ejemplos', 'Enviado 2', 'No pude repetirlo 1', 'Lo repetí 1', 'Sin reporte 11'])
+	assert.deepEqual((await desk.locator('.bug-list h2').allInnerTexts()).map((text) => text.replace(/\s+/g, ' ')), ['Enviado 2', 'No pude repetirlo 1', 'Lo repetí 1', 'Sin reporte 11', 'Tus ejemplos'])
 	assert.equal(await desk.locator('.bug-cell', { hasText: 'Luis Boceto' }).locator('small').innerText(), 'No ha entrado')
 	await shot(desk, 'profesor-01-lista')
 	await cell.click()
@@ -265,25 +283,30 @@ try {
 	// Leo marks the steps as he does them.
 	await desk.locator('.bug-steps button').first().click()
 	assert.equal(await desk.locator('.bug-steps button').first().getAttribute('aria-pressed'), 'true')
-	await desk.locator('.bug-shots').scrollIntoViewIfNeeded()
-	await shot(desk, 'profesor-03-pasos-y-capturas')
+	await shot(desk, 'profesor-03-paso-marcado')
+	await desk.locator(mp4 ? '.bug-video' : '.bug-shots').scrollIntoViewIfNeeded()
+	await shot(desk, 'profesor-04-capturas-y-video')
+	// A capture opens over the whole screen, and the arrows go through the rest.
 	await desk.locator('.bug-shots button').first().click()
 	await desk.locator('.bug-zoom img').waitFor()
 	const zoomed = await desk.locator('.bug-zoom img').boundingBox()
-	assert(zoomed.width >= 1200, `the capture opens large: ${zoomed.width}`)
-	await desk.waitForTimeout(250)
-	await shot(desk, 'profesor-04-captura-en-grande')
+	assert(zoomed.width >= 1800 && zoomed.height >= 950, `the capture fills the screen: ${zoomed.width}×${zoomed.height}`)
+	await desk.getByText('1 de 2').waitFor()
+	await desk.keyboard.press('ArrowRight')
+	await desk.getByText('2 de 2').waitFor()
+	await shot(desk, 'profesor-05-captura-en-grande')
 	await desk.keyboard.press('Escape')
+	await desk.locator('.bug-zoom').waitFor({ state: 'detached' })
 	await desk.getByLabel('Nota').fill('Salió a la segunda. Buen reporte.')
 	await desk.getByRole('button', { name: 'Lo repetí' }).click()
 	await desk.locator('.bug-state[data-status="repeated"]').waitFor()
 	assert.equal(await desk.getByRole('button', { name: 'Lo repetí' }).getAttribute('aria-pressed'), 'true')
 	await desk.waitForTimeout(300)
 	assert.equal(await desk.getByRole('button', { name: 'Lo repetí' }).evaluate((button) => getComputedStyle(button).backgroundColor), 'rgb(16, 185, 129)', 'the chosen verdict is filled in')
-	await shot(desk, 'profesor-05-lo-repeti')
+	await shot(desk, 'profesor-06-lo-repeti')
 	await desk.getByRole('button', { name: 'Volver a la lista' }).click()
 	await desk.locator('.bug-list[aria-label="Lo repetí"] .bug-cell', { hasText: 'Alumno QA' }).waitFor()
-	await shot(desk, 'profesor-06-lista-despues')
+	await shot(desk, 'profesor-07-lista-despues')
 	// "No pude repetirlo" on another report.
 	await desk.locator('.bug-cell', { hasText: 'Beto Ensayo' }).click()
 	await desk.getByRole('button', { name: 'No pude repetirlo' }).click()
@@ -291,25 +314,28 @@ try {
 	await desk.getByRole('button', { name: 'Volver a la lista' }).click()
 
 	// Leo fills in an example himself, with the form the students use.
-	await desk.locator('.bug-cell', { hasText: 'Ejemplo 1' }).click()
-	await desk.getByRole('heading', { name: 'Caso 1, de ejemplo' }).waitFor()
+	// The examples belong to the one teacher account, so a state used before has some of them filled in already.
+	const demo = (await bugs(teacher)).demos.find((item) => item.status === 'none')?.number
+	assert(demo, 'the three examples are taken: use a new state folder')
+	await desk.locator('.bug-cell', { hasText: `Ejemplo ${demo}` }).click()
+	await desk.getByRole('heading', { name: `Caso ${demo}, de ejemplo` }).waitFor()
 	await desk.getByRole('button', { name: 'Enviar reporte' }).click()
 	assert.equal(await desk.locator('.bug-form__missing li').count(), 7)
 	await desk.locator('#bug-title').fill('El aldeano no acepta esmeraldas')
 	await desk.locator('#bug-actual').fill('Le doy clic derecho al aldeano con esmeraldas en la mano y no abre el intercambio.')
 	await desk.locator('#bug-expected').fill('Debería abrir la ventana de intercambio.')
-	await desk.locator('#bug-step-0').fill('Escribe /caso 1 en el chat')
+	await desk.locator('#bug-step-0').fill(`Escribe /caso ${demo} en el chat`)
 	await desk.locator('#bug-step-1').fill('Toma las esmeraldas del cofre y dale clic derecho al aldeano')
 	await desk.locator('#bug-unless').fill('Con la mano vacía sí abre el intercambio.')
 	await desk.getByText('A veces', { exact: true }).click()
 	await desk.locator('.bug-form__drop input[type=file]').setInputFiles({ name: 'aldeano.png', mimeType: 'image/png', buffer: png })
 	await desk.locator('.bug-form__drop figure img').first().evaluate((image) => image.complete && image.naturalWidth > 0 || new Promise((resolve) => image.addEventListener('load', resolve)))
-	await shot(desk, 'profesor-07-ejemplo-formulario')
+	await shot(desk, 'profesor-08-ejemplo-formulario')
 	await desk.getByRole('button', { name: 'Enviar reporte' }).click()
 	await desk.locator('.bug-read .bug-report__title').waitFor()
 	await desk.locator('.bug-shots img').first().evaluate((image) => image.complete && image.naturalWidth > 0 || new Promise((resolve) => image.addEventListener('load', resolve)))
-	await shot(desk, 'profesor-08-ejemplo-enviado')
-	assert.deepEqual((await bugs(teacher)).demos.map((demo) => demo.status), ['sent', 'none', 'none'])
+	await shot(desk, 'profesor-09-ejemplo-enviado')
+	assert.equal((await bugs(teacher)).demos.find((item) => item.number === demo).status, 'sent')
 
 	// --- Back at the student's desk: the verdict arrives on its own, and there is another case to take ---
 	await page.locator('.bug-outcome').getByText('Leo lo repitió').waitFor({ timeout: 20_000 })
@@ -328,6 +354,7 @@ try {
 	await caroPage.goto('/bugs')
 	await caroPage.locator('.bug-outcome').getByText('Leo no pudo repetirlo').waitFor()
 	await caroPage.getByRole('button', { name: 'Corregir' }).waitFor()
+	assert.equal(await caroPage.getByRole('button', { name: 'Quiero otro caso' }).count(), 0, 'the correction comes before another case')
 	await shot(caroPage, 'alumno-09-leo-no-pudo')
 
 	assert.deepEqual(errors, [])
