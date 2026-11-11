@@ -42,6 +42,7 @@ Las rutas públicas son `/`, `/arte`, `/escritura` y `/software`; `/test-screens
 | `/autorizar` | Permiso OAuth que el alumno da a su agente |
 | `/perfil` | Cuenta, contraseña y pase |
 | `/tienda` | Tienda de cartas y cosméticos del alumno; el profesor la ve sin comprar |
+| `/bugs` | Caza de bugs: el caso y el reporte del alumno; la lista del grupo y la lectura en grande para el profesor |
 | `/mi-pase` | Acceso anterior al editor del pase |
 | `/bienvenida` | Repetición de la bienvenida del alumno |
 | `/bienvenida/demo`, `/bienvenida/revision` | Herramientas de desarrollo, excluidas del build de producción |
@@ -169,6 +170,24 @@ El catálogo vive en `shared/cosmetics.ts`: cada objeto tiene `kind` (`material`
 Lo equipado vive en el borrador del pase: `plate`, `frame` y `effect` junto a `hologram.material`, y solo se cambia en el editor del pase. `validPass` solo acepta un identificador del tipo correcto en cada campo y `effect` vacío. `PUT /api/portal/pass` además exige que el alumno posea lo que lleva; los objetos marcados `free` son de todos. `GET /api/portal/pass` incluye `cosmetics`, la lista de objetos propios, para que el editor ofrezca solo esos.
 
 El roster privado del profesor trae `plate` y `frame` junto a `card`. La lista de alumnos conectados del canvas pide `GET /api/portal/plates?board=…&ids=…`, con hasta 100 identificadores: exige acceso de lectura a ese canvas y devuelve solo la placa de los alumnos que lo comparten (con acceso concedido o su dueño), que es pública como el nombre en esa lista; un identificador ajeno al canvas no aparece. El cliente vuelve a pedirla al entrar alguien nuevo y cada minuto.
+
+## Caza de bugs
+
+`/bugs` es un formulario de reporte de bugs para una clase. Cada alumno recibe un número de caso, que es el que escribe en el juego con `/caso N`: del 1 al 3 son los ejemplos del profesor y del 4 al 20, de los alumnos (`shared/bugs.ts`). Esos rangos están acordados con el juego. La respuesta de cada caso no vive en el portal.
+
+La migración `0011_bug_reports.sql` crea tres tablas en D1:
+
+| Tabla | Contenido |
+| --- | --- |
+| `bug_cases` | El caso de cada alumno. La clave única `(group_key, case_number)` impide repetir un número dentro de un grupo; `group_key` es el grupo del alumno al recibirlo, o vacío si no tiene. |
+| `bug_reports` | Un reporte por alumno y caso: el texto en `report_json`, su `revision`, el veredicto (`repeated` o `failed`) y la nota del profesor. |
+| `bug_files` | Las capturas y el video de un reporte, con su dueño. El archivo está en R2 con la clave `bugs/<id>`. |
+
+`GET /api/portal/bugs` usa la identidad de la sesión. A un alumno le devuelve solo sus casos y sus reportes, y le asigna un caso al azar la primera vez; al profesor, los alumnos activos con su caso y su estado. El alumno necesita la bienvenida terminada. El `INSERT` del caso solo procede si el alumno sigue teniendo los casos que tenía al pedirlo, así que dos pestañas abiertas a la vez terminan con uno. `POST /api/portal/bugs/cases` da otro caso libre del grupo cuando todos los suyos ya tienen reporte.
+
+`PUT /api/portal/bugs/reports/<caso>` guarda el reporte del dueño del caso. Cliente y servidor usan la misma función, `reportProblems`, para decidir qué falta. Reenviar sube la revisión y borra el veredicto; un reporte que el profesor ya repitió no se puede cambiar. `POST …/reports/<alumno>/<caso>/verdict`, solo del profesor, lleva la revisión que leyó: si el alumno reenvió entretanto, responde 409.
+
+`GET …/reports/<alumno>/<caso>` y `GET …/files/<id>` responden al dueño y al profesor. A cualquier otro alumno le responden 404, igual que si no existieran. Las subidas van de la solicitud al bucket sin pasar enteras por memoria y después se leen sus primeros bytes para comprobar que el archivo es lo que dice: PNG, JPG, WebP o GIF de hasta 10 MB, y MP4 o WebM de hasta 50 MB. Cada caso admite 12 archivos pendientes; al guardar el reporte se borran los que no quedaron en él. Las descargas admiten rangos y usan `private, no-store`.
 
 ## Cuentas y secretos
 

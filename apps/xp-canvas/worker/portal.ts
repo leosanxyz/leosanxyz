@@ -12,6 +12,7 @@ import { ownsEquipped } from './cosmetics'
 import { frameItem, plateItem } from '../shared/cosmetics'
 import { body, json, PortalError } from './portalHttp'
 import { handleShopRequest } from './shop'
+import { handleBugsRequest } from './bugs'
 import { listAgentGrants, revokeAgentGrants } from './oauth'
 import { createPersonalBoard, ToolError } from './mcp'
 import {
@@ -102,6 +103,7 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 		}
 		if (session.user.mustChangePassword) throw new PortalError(403, 'Cambia tu contraseña antes de continuar.')
 		if (path === '/api/portal/shop' || path.startsWith('/api/portal/shop/')) return await handleShopRequest(request, session, env, path, method)
+		if (path === '/api/portal/bugs' || path.startsWith('/api/portal/bugs/')) return await handleBugsRequest(request, session, env, path, method)
 		if (path === '/api/portal/pass' && session.user.role === 'student') {
 			if (method === 'GET') return json(await readPass(session.user, env))
 			if (method === 'PUT') {

@@ -14,6 +14,7 @@ const loadRoom = () => import('./pages/Room').then((module) => ({ default: modul
 const loadStudents = () => import('./portal/Students')
 const loadProfile = () => import('./portal/Profile')
 const loadShop = () => import('./shop/Shop')
+const Bugs = lazy(() => import('./bugs/Bugs'))
 const Authorize = lazy(() => import('./portal/Authorize'))
 const StudentCanvases = lazy(() => import('./portal/StudentCanvases'))
 const Room = lazy(loadRoom)
@@ -45,6 +46,7 @@ function Routes() {
 	if (path === '/perfil' && mode === 'portal') return <Profile />
 	if (path === '/mi-pase' && mode === 'portal' && user?.role === 'student') return <Profile initiallyEditing />
 	if (path === '/tienda' && mode === 'portal' && user) return <Shop />
+	if ((path === '/bugs' || path.startsWith('/bugs/')) && mode === 'portal' && user) return <Bugs path={path} />
 	if (path === '/bienvenida' && mode === 'portal' && user?.role === 'student') return <ReplayOnboarding />
 	if (path === '/') return mode === 'portal' && user?.role === 'student' ? <StudentBoards /> : <BoardManager />
 	if (path === '/alumnos' && mode === 'portal' && user?.role === 'teacher') return <Students />
