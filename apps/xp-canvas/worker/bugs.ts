@@ -117,13 +117,15 @@ async function saveReport(request: Request, session: AuthSession, env: CanvasEnv
 	const now = Date.now(), ids = draft.evidence.map((file) => file.id)
 	// One transaction: the report goes in only while every file it shows is still there, and then the files the stored report
 	// does not show go away. Two resends that cross cannot leave a report pointing at a capture the other one deleted.
+	// Only files this request saw are cleaned: one uploaded from another tab meanwhile is not this resend's to judge.
 	// A resend is a new report for Leo to follow, so the verdict on the old text goes. One he already repeated stays as it is.
 	const [saved] = await db.batch([
 		db.prepare(`INSERT INTO bug_reports (user_id, case_number, report_json, sent_at, updated_at)
 			SELECT ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM bug_files WHERE user_id = ? AND case_number = ? AND id IN (${ids.map(() => '?').join(',')})) = ?
 			ON CONFLICT(user_id, case_number) DO UPDATE SET report_json = excluded.report_json, updated_at = excluded.updated_at, revision = revision + 1, verdict = NULL, note = ''
 			WHERE verdict IS NOT 'repeated'`).bind(userId, number, JSON.stringify(draft), now, now, userId, number, ...ids, ids.length),
-		db.prepare(`DELETE FROM bug_files WHERE user_id = ? AND case_number = ? AND EXISTS (SELECT 1 FROM bug_reports WHERE user_id = ? AND case_number = ?) AND id NOT IN (${SHOWN})`).bind(userId, number, userId, number, userId, number),
+		db.prepare(`DELETE FROM bug_files WHERE user_id = ? AND case_number = ? AND id IN (${files.map(() => '?').join(',')})
+			AND EXISTS (SELECT 1 FROM bug_reports WHERE user_id = ? AND case_number = ?) AND id NOT IN (${SHOWN})`).bind(userId, number, ...files.map((file) => file.id), userId, number, userId, number),
 	])
 	const { results: kept } = await db.prepare('SELECT id FROM bug_files WHERE user_id = ? AND case_number = ?').bind(userId, number).all<{ id: string }>()
 	const gone = files.filter((file) => !kept.some((item) => item.id === file.id))

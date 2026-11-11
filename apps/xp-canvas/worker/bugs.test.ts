@@ -63,7 +63,7 @@ function portal() {
 		const sent = await call<{ report: BugReport }>(session, 'PUT', `/reports/${number}`, { ...REPORT, evidence: [file] })
 		return { number, file, sent }
 	}
-	return { db, files, teacher, student, call, upload, caseOf, reported }
+	return { db, env, files, teacher, student, call, upload, caseOf, reported }
 }
 
 describe('cases of the bug hunt', () => {
@@ -173,6 +173,16 @@ describe('reports of the bug hunt', () => {
 		expect(statuses).toContain(200)
 		expect([...files.keys()]).toEqual(stored.evidence.map((item) => `bugs/${item.id}`))
 		expect((await call(ana, 'GET', `/files/${stored.evidence[0].id}`)).status).toBe(200)
+	})
+	it('leaves alone a capture uploaded while a resend is on its way', async () => {
+		const { env, student, call, upload, reported } = portal()
+		const ana = student(1), { number, file } = await reported(ana)
+		// Another tab's upload lands after the resend read the case's files and before it writes.
+		const db = env.PORTAL_DB as unknown as { batch: (statements: unknown[]) => Promise<unknown> }, batch = db.batch
+		let late = ''
+		db.batch = async (statements) => { db.batch = batch; late = (await upload(ana, number)).data.id; return batch(statements) }
+		expect((await call(ana, 'PUT', `/reports/${number}`, { ...REPORT, evidence: [file] })).status).toBe(200)
+		expect((await call(ana, 'GET', `/files/${late}`)).status).toBe(200)
 	})
 	it('frees the room of a capture the student takes out, but not one the sent report still shows', async () => {
 		const { files, student, call, caseOf, upload, reported } = portal()

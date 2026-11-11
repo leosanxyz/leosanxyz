@@ -226,7 +226,18 @@ try {
 	await extra.waitFor()
 	const extraUrl = new URL(await extra.getAttribute('src'), baseURL).pathname
 	assert.equal((await qa.context.request.get(extraUrl)).status(), 200)
+	// It is taken out while another one is still going up, and it does not come back when that one lands.
+	let release
+	const held = new Promise((resolve) => { release = resolve })
+	await page.route('**/api/portal/bugs/files?*', async (route) => { await held; await route.continue() })
+	await files.setInputFiles({ name: 'tarde.png', mimeType: 'image/png', buffer: png })
+	await page.locator('.bug-form__uploading').waitFor()
 	await page.getByRole('button', { name: 'Quitar la captura de-mas.png' }).click()
+	release()
+	await page.getByRole('button', { name: 'Quitar la captura tarde.png' }).waitFor()
+	await page.unroute('**/api/portal/bugs/files?*')
+	assert.equal(await page.getByRole('button', { name: 'Quitar la captura de-mas.png' }).count(), 0, 'a capture taken out during an upload stays out')
+	await page.getByRole('button', { name: 'Quitar la captura tarde.png' }).click()
 	assert.equal(await page.locator('.bug-form__drop figure').count(), 2)
 	await assert.doesNotReject(async () => { for (let tries = 0; (await qa.context.request.get(extraUrl)).status() !== 404; tries++) { if (tries > 20) throw new Error('the removed capture is still stored'); await page.waitForTimeout(100) } })
 	await files.setInputFiles({ name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') })

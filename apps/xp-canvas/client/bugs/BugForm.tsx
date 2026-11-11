@@ -66,7 +66,11 @@ export function BugForm({ number, initial, onSent, onCancel }: { number: number;
 			if (refusal) { setFileError(refusal); continue }
 			const upload = ++uploadCount
 			setUploads((all) => [...all, { key: upload, name: file.name, progress: 0 }])
-			try { setEvidence([...evidence.current, await uploadEvidence(number, file, (progress) => setUploads((all) => all.map((item) => item.key === upload ? { ...item, progress } : item)))]) }
+			try {
+				const saved = await uploadEvidence(number, file, (progress) => setUploads((all) => all.map((item) => item.key === upload ? { ...item, progress } : item)))
+				// Read the list after the upload: a capture taken out meanwhile must stay out.
+				setEvidence([...evidence.current, saved])
+			}
 			catch (cause) { setFileError(cause instanceof Error ? cause.message : 'No pude subir el archivo.') }
 			finally { setUploads((all) => all.filter((item) => item.key !== upload)) }
 		}
@@ -129,7 +133,7 @@ export function BugForm({ number, initial, onSent, onCancel }: { number: number;
 			<div className="bug-form__drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void addFiles([...event.dataTransfer.files]) }}>
 				{draft.evidence.map((file, index) => <figure key={file.id} data-kind={file.kind}>
 					{file.kind === 'image' ? <img src={fileUrl(file)} alt={`Captura ${index + 1}`} /> : <video src={fileUrl(file)} preload="metadata" muted />}
-					<button type="button" className="xp-icon-button" aria-label={`Quitar ${file.kind === 'image' ? 'la captura' : 'el video'} ${file.name}`} title="Quitar" onClick={() => { setEvidence(draft.evidence.filter((item) => item.id !== file.id)); void portalRequest(`bugs/files/${file.id}`, 'DELETE').catch(() => {}) }}><Icon name="close" size={16} /></button>
+					<button type="button" className="xp-icon-button" aria-label={`Quitar ${file.kind === 'image' ? 'la captura' : 'el video'} ${file.name}`} title="Quitar" onClick={() => { setEvidence(evidence.current.filter((item) => item.id !== file.id)); void portalRequest(`bugs/files/${file.id}`, 'DELETE').catch(() => {}) }}><Icon name="close" size={16} /></button>
 				</figure>)}
 				{uploads.map((upload) => <figure key={upload.key} className="bug-form__uploading" role="status" aria-label={`Subiendo ${upload.name}`}><progress value={upload.progress} />{Math.round(upload.progress * 100)}%</figure>)}
 				<button type="button" id="bug-evidence" className="bug-form__pick" onClick={() => picker.current?.click()} {...invalid('evidence')}><Icon name="plus" />Subir captura o video</button>
