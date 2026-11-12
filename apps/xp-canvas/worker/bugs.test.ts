@@ -6,6 +6,7 @@ import type { CanvasEnv } from './access'
 import { handleBugsRequest } from './bugs'
 import type { AuthSession } from './portalAuth'
 import { PortalError } from './portalHttp'
+import { BUG_COMPLAINTS } from './bugComplaints'
 import type { BugReport, BugsStudentState, BugsTeacherState } from '../shared/bugs'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
@@ -102,6 +103,40 @@ describe('cases of the bug hunt', () => {
 		const cases = more.data.cases.map((item) => item.number)
 		expect([more.status, cases.length, cases[0], more.data.canTakeAnother]).toEqual([201, 2, first, false])
 		expect([first, taken]).not.toContain(cases[1])
+	})
+})
+
+describe('the player\'s complaint of each case', () => {
+	it('has one for every case from 1 to 20, each a different quote', () => {
+		expect(Object.keys(BUG_COMPLAINTS).map(Number)).toEqual(Array.from({ length: 20 }, (_, index) => index + 1))
+		expect(new Set(Object.values(BUG_COMPLAINTS)).size).toBe(20)
+		expect(Object.values(BUG_COMPLAINTS).every((text) => /^«.+»$/.test(text))).toBe(true)
+		expect([BUG_COMPLAINTS[1], BUG_COMPLAINTS[15], BUG_COMPLAINTS[20]]).toEqual(['«La manzana me cura menos de lo que debería.»', '«¡Una manzana me quitó vida!»', '«La máquina me da gemas de más.»'])
+	})
+	it('reaches a student only for the cases they hold, before and after the report and with a second case', async () => {
+		const { db, teacher, student, call, upload, caseOf, reported } = portal()
+		const ana = student(1), luis = student(2)
+		const others = (state: unknown, own: number[]) => Object.entries(BUG_COMPLAINTS).filter(([number, text]) => !own.includes(Number(number)) && JSON.stringify(state).includes(text)).map(([number]) => Number(number))
+		const first = (await call<BugsStudentState>(ana, 'GET', '')).data
+		expect(first.cases[0].complaint).toBe(BUG_COMPLAINTS[first.cases[0].number])
+		expect(others(first, [first.cases[0].number])).toEqual([])
+		const { number, sent } = await reported(ana)
+		expect(sent.data.report.complaint).toBe(BUG_COMPLAINTS[number])
+		const more = (await call<BugsStudentState>(ana, 'POST', '/cases')).data, own = more.cases.map((item) => item.number)
+		expect(more.cases.map((item) => item.complaint)).toEqual(own.map((item) => BUG_COMPLAINTS[item]))
+		expect(others(more, own)).toEqual([])
+		// Asking for a case that is not theirs, by their own id or someone else's, gives no complaint away.
+		const elsewhere = [1, 2, 3, ...Array.from({ length: 17 }, (_, index) => index + 4)].filter((item) => !own.includes(item))
+		for (const other of elsewhere) expect(others((await call(ana, 'GET', `/reports/${ana.user.id}/${other}`)).data, [])).toEqual([])
+		expect(others(await call(luis, 'GET', `/reports/${ana.user.id}/${number}`), [])).toEqual([])
+		// What a student sends cannot change it.
+		const theirs = await caseOf(luis), file = (await upload(luis, theirs)).data
+		const forged = await call<{ report: BugReport }>(luis, 'PUT', `/reports/${theirs}`, { ...REPORT, complaint: BUG_COMPLAINTS[1], evidence: [file] })
+		expect([forged.status, forged.data.report.complaint]).toEqual([200, BUG_COMPLAINTS[theirs]])
+		expect(db.prepare('SELECT report_json FROM bug_reports WHERE user_id = ?').get(luis.user.id)?.report_json).not.toContain('complaint')
+		// Leo reads it with the report, and has the ones of his examples from the start.
+		expect((await call<{ report: BugReport }>(teacher, 'GET', `/reports/${ana.user.id}/${number}`)).data.report.complaint).toBe(BUG_COMPLAINTS[number])
+		expect((await call<BugsTeacherState>(teacher, 'GET', '')).data.demos.map((demo) => demo.complaint)).toEqual([BUG_COMPLAINTS[1], BUG_COMPLAINTS[2], BUG_COMPLAINTS[3]])
 	})
 })
 

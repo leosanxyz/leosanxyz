@@ -6,13 +6,15 @@ import { boardViewPath } from '../boards/useBoardView'
 import { navigate } from '../navigation'
 import { portalRequest } from '../portal/api'
 import { BugForm } from './BugForm'
-import { Reading, ReadingState, ReadingTitle, ReportBody, STUDENT_STATUS, StatusMark, TEACHER_STATUS } from './BugReport'
+import { Complaint, Reading, ReadingState, ReadingTitle, ReportBody, STUDENT_STATUS, StatusMark, TEACHER_STATUS } from './BugReport'
 import './bugs.css'
 
 const REFRESH_MS = 10_000
 const GROUP_KEY = 'xp-bugs-group'
 /** The shell's main column is what scrolls, not the window. */
 const toTop = () => document.querySelector('.board-main')?.scrollTo(0, 0)
+/** «a las 11:35 p.m.» or «a la 1:05 p.m.». The time's own period ends the sentence. */
+const arrival = (at: number) => `${new Date(at).getHours() % 12 === 1 ? 'a la' : 'a las'} ${new Date(at).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', hour12: true })}`
 
 function Shell({ children, title = 'Caza de bugs', actions, onBack }: { children: ReactNode; title?: ReactNode; actions?: ReactNode; onBack: () => void }) {
 	const { library } = useBoardLibrary()
@@ -34,7 +36,7 @@ export default function Bugs({ path }: { path: string }) {
 	if (!state) return <Shell onBack={() => navigate('/')}>{error && <p className="xp-error" role="alert">{error}</p>}</Shell>
 	if (state.role === 'student') return <StudentBugs state={state} number={number} onChange={setState} reload={load} />
 	if (number && userId) return <StudentReport key={`${userId}/${number}`} userId={userId} number={number} reload={load} />
-	if (number && DEMO_CASES.includes(number)) return <Demo key={number} number={number} reload={load} />
+	if (number && DEMO_CASES.includes(number)) return <Demo key={number} number={number} complaint={state.demos.find((demo) => demo.number === number)?.complaint ?? ''} reload={load} />
 	return <TeacherList state={state} />
 }
 
@@ -57,6 +59,7 @@ function StudentBugs({ state, number, onChange, reload }: { state: BugsStudentSt
 		{!current ? <p className="board-empty">Ya no quedan casos libres. Avísale a Leo.</p> : <div className="bug-page">
 			{state.cases.length > 1 && <nav className="bug-tabs" aria-label="Tus casos">{state.cases.map((item) => <button key={item.number} aria-current={item.number === current.number ? 'page' : undefined} onClick={() => navigate(`/bugs/${item.number}`)}>Caso {item.number}</button>)}</nav>}
 			<CaseHeading number={current.number}><h2>Tu caso es el {current.number}</h2></CaseHeading>
+			<Complaint text={current.complaint} ask />
 			<OwnCase key={current.number} item={current} reload={reload}>
 				{state.canTakeAnother && current === state.cases.at(-1) && <button className="portal-button" disabled={busy} onClick={() => void another()}>Quiero otro caso</button>}
 			</OwnCase>
@@ -74,7 +77,7 @@ function OwnCase({ item, reload, children }: { item: BugCase; reload: () => Prom
 	return <>
 		<div className="bug-outcome" data-status={status} role="status">
 			<div><strong><StatusMark status={status} />{STUDENT_STATUS[status]}</strong>
-				{status === 'sent' ? <p>A las {new Date(report.updatedAt).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}. Leo lo va a seguir tal cual en clase.</p> : report.note && <p>{report.note}</p>}
+				{status === 'sent' ? <p>Leo lo va a seguir tal cual en clase. Llegó {arrival(report.updatedAt)}</p> : report.note && <p>{report.note}</p>}
 			</div>
 			<div className="bug-outcome__actions">{children}{status !== 'repeated' && <button className={status === 'failed' ? 'xp-primary' : 'portal-button'} onClick={() => setEditing(true)}>Corregir</button>}</div>
 		</div>
@@ -99,13 +102,14 @@ function StudentReport({ userId, number, reload }: { userId: string; number: num
 }
 
 /** Leo's own example, cases 1 to 3: the same form the students fill in, then the same reading screen. */
-function Demo({ number, reload }: { number: number; reload: () => Promise<void> }) {
+function Demo({ number, complaint, reload }: { number: number; complaint: string; reload: () => Promise<void> }) {
 	const { report, setReport, error } = useReport('teacher', number), [editing, setEditing] = useState(false)
 	const back = () => navigate('/bugs')
 	const changed = (next: BugReport) => { setReport(next); setEditing(false); void reload().catch(() => {}) }
 	if (report && !editing) return <Shell onBack={back} title={<ReadingTitle report={report} />} actions={<>{report.verdict && <ReadingState report={report} />}{report.verdict !== 'repeated' && <button className="portal-button" onClick={() => setEditing(true)}>Corregir</button>}</>}><Reading report={report} onChange={changed} /></Shell>
 	return <Shell onBack={back}>{error ? <p className="xp-error" role="alert">{error}</p> : report !== undefined && <div className="bug-page">
 		<CaseHeading number={number}><h2>Caso {number}, de ejemplo</h2></CaseHeading>
+		<Complaint text={complaint} />
 		<BugForm number={number} initial={report} onSent={(next) => { changed(next); toTop() }} onCancel={report ? () => setEditing(false) : undefined} />
 	</div>}</Shell>
 }

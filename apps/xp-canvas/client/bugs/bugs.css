@@ -15,6 +15,13 @@
 .bug-case h2 { margin: 0; font-size: 36px; font-weight: 400; letter-spacing: -.02em; line-height: 1.1; }
 .bug-case p { margin: 8px 0 0; color: var(--xp-text-2); }
 .bug-case code { padding: 2px 8px; border: 1px solid var(--xp-line); background: #fff; color: var(--xp-ink); font-family: var(--xp-mono); font-size: 15px; }
+/* The player's complaint reads as a quote: an ink bar and larger type, in the page's own size or the stream's. */
+.bug-complaint { --size: 17px; margin: 0; padding: 2px 0 2px 20px; border-left: 3px solid var(--xp-ink); font-size: var(--size); }
+.bug-complaint figcaption { color: var(--xp-text-2); font-size: .8em; }
+.bug-complaint blockquote { margin: .2em 0 0; font-size: 1.4em; line-height: 1.3; overflow-wrap: anywhere; }
+.bug-complaint p { margin: .7em 0 0; }
+.bug-read .bug-complaint { --size: clamp(20px, 1.55vw, 30px); margin-bottom: 1.4em; }
+.bug-read .bug-complaint blockquote { font-size: 1.15em; }
 .bug-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .bug-tabs button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--xp-line); background: #fff; color: var(--xp-text-2); font: inherit; cursor: pointer; }
 .bug-tabs button[aria-current] { border-color: var(--xp-ink); color: var(--xp-ink); }

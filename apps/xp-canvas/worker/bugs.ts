@@ -2,6 +2,7 @@ import type { CanvasEnv } from './access'
 import { hasExpectedFileSignature, parseByteRange } from './assetUploads'
 import { portalDb, type AuthSession } from './portalAuth'
 import { body, json, PortalError } from './portalHttp'
+import { BUG_COMPLAINTS } from './bugComplaints'
 import type { StudentGroup } from '../shared/portal'
 import {
 	BUG_FREQUENCIES, BUG_IMAGE_BYTES, BUG_IMAGE_TYPES, BUG_VIDEO_BYTES, BUG_VIDEO_TYPES, DEMO_CASES, FILES_PER_CASE, FIRST_STUDENT_CASE, IMAGES_MAX,
@@ -19,7 +20,7 @@ const SHOWN = "SELECT json_extract(shown.value, '$.id') FROM bug_reports report,
 const random = (below: number) => Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296 * below)
 
 function toReport(row: ReportRow): BugReport {
-	return { ...JSON.parse(row.report_json) as BugDraft & { frequency: BugFrequency }, userId: row.user_id, author: row.name, caseNumber: row.case_number, sentAt: row.sent_at, updatedAt: row.updated_at, revision: row.revision, verdict: row.verdict, note: row.note }
+	return { ...JSON.parse(row.report_json) as BugDraft & { frequency: BugFrequency }, userId: row.user_id, author: row.name, caseNumber: row.case_number, complaint: BUG_COMPLAINTS[row.case_number] ?? '', sentAt: row.sent_at, updatedAt: row.updated_at, revision: row.revision, verdict: row.verdict, note: row.note }
 }
 
 async function caseNumbers(env: CanvasEnv, userId: string) {
@@ -54,7 +55,7 @@ async function studentState(session: AuthSession, env: CanvasEnv): Promise<BugsS
 	let numbers = await caseNumbers(env, userId)
 	if (!numbers.length && await assign(env, userId, group, 0)) numbers = await caseNumbers(env, userId)
 	const { results } = await portalDb(env).prepare(`${REPORT} WHERE r.user_id = ?`).bind(userId).all<ReportRow>()
-	const cases = numbers.map((number) => { const row = results.find((item) => item.case_number === number); return { number, report: row ? toReport(row) : null } })
+	const cases = numbers.map((number) => { const row = results.find((item) => item.case_number === number); return { number, complaint: BUG_COMPLAINTS[number] ?? '', report: row ? toReport(row) : null } })
 	// Another case is for whoever is done with theirs: every report sent, and none that Leo could not repeat still waiting for its correction.
 	return { role: 'student', cases, canTakeAnother: cases.length > 0 && cases.every((item) => item.report && item.report.verdict !== 'failed') && (await freeCases(env, group)).length > 0 }
 }
@@ -74,7 +75,7 @@ async function teacherState(env: CanvasEnv): Promise<BugsTeacherState> {
 	return {
 		role: 'teacher', groups: groups.results,
 		students: students.results.map((student) => ({ id: student.id, name: student.name, groupId: student.group_id, cases: cases.results.filter((row) => row.user_id === student.id).map((row) => summary(student.id, row.case_number)) })),
-		demos: DEMO_CASES.map((number) => summary('teacher', number)),
+		demos: DEMO_CASES.map((number) => ({ ...summary('teacher', number), complaint: BUG_COMPLAINTS[number] ?? '' })),
 	}
 }
 

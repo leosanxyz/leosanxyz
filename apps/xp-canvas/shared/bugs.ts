@@ -35,6 +35,8 @@ export interface BugReport extends BugDraft {
 	userId: string
 	author: string
 	caseNumber: number
+	/** What a player said about this case. The server adds it; it is never part of what a student sends. */
+	complaint: string
 	frequency: BugFrequency
 	sentAt: number
 	updatedAt: number
@@ -44,14 +46,14 @@ export interface BugReport extends BugDraft {
 	note: string
 }
 
-export interface BugCase { number: number; report: BugReport | null }
+export interface BugCase { number: number; complaint: string; report: BugReport | null }
 export interface BugSummary { number: number; status: BugStatus; title: string; updatedAt: number }
 export interface BugsStudentState { role: 'student'; cases: BugCase[]; canTakeAnother: boolean }
 export interface BugsTeacherState {
 	role: 'teacher'
 	groups: StudentGroup[]
 	students: { id: string; name: string; groupId: string | null; cases: BugSummary[] }[]
-	demos: BugSummary[]
+	demos: (BugSummary & { complaint: string })[]
 }
 export type BugsState = BugsStudentState | BugsTeacherState
 

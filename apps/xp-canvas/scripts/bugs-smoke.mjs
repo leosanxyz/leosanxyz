@@ -180,6 +180,12 @@ try {
 	await page.getByRole('heading', { name: `Tu caso es el ${qa.number}` }).waitFor()
 	assert.equal(new URL(page.url()).pathname, '/bugs', 'signing in comes back to /bugs')
 	await page.getByText(`/caso ${qa.number}`).waitFor()
+	// Under the number, what a player said about this case and what to do with it. Only this case's complaint reaches the page.
+	const complaintOf = async (context, number) => (await bugs(context)).cases.find((item) => item.number === number).complaint
+	const qaComplaint = await complaintOf(qa.context, qa.number)
+	assert.match(qaComplaint, /^«.+»$/)
+	assert.deepEqual(await page.locator('.bug-complaint').locator('figcaption, blockquote, p').allInnerTexts(), ['Un jugador dijo', qaComplaint, 'Tu trabajo es encontrar cuándo pasa y cuándo no.'])
+	assert.equal((JSON.stringify(await bugs(qa.context)).match(/«/g) ?? []).length, 1, 'one case, one complaint')
 	await shot(page, 'alumno-02-su-caso')
 
 	// Sending it empty lists everything that is missing and sends nothing.
@@ -256,6 +262,7 @@ try {
 	assert.equal(await page.locator('.bug-form__drop figure').count(), mp4 ? 3 : 2)
 	await page.getByRole('button', { name: 'Enviar reporte' }).click()
 	await page.locator('.bug-outcome').getByText('Enviado').waitFor()
+	assert.match(await page.locator('.bug-outcome p').innerText(), /^Leo lo va a seguir tal cual en clase\. Llegó a las? \d{1,2}:\d{2} [ap]\.\s?m\.$/)
 	await page.locator('.bug-shots img').first().evaluate((image) => image.complete && image.naturalWidth > 0 || new Promise((resolve) => image.addEventListener('load', resolve)))
 	// The page goes back to the top, where the state of the report is.
 	assert((await page.locator('.bug-outcome').boundingBox()).y > 0, 'the state is on screen after sending')
@@ -296,6 +303,9 @@ try {
 	// The report opens inside the portal, sidebar and all, like every other section.
 	assert(await desk.locator('.board-sidebar').isVisible() && await desk.getByRole('heading', { level: 1, name: 'Alumno QA' }).isVisible())
 	assert.equal(await desk.locator('.bug-state').innerText(), 'Por probar')
+	// Leo reads the player's complaint above the report, without the line for the student.
+	assert.deepEqual(await desk.locator('.bug-read .bug-complaint').locator('figcaption, blockquote, p').allInnerTexts(), ['Un jugador dijo', qaComplaint])
+	assert((await desk.locator('.bug-complaint blockquote').evaluate((quote) => parseFloat(getComputedStyle(quote).fontSize))) >= 30, 'the complaint reads on a stream')
 	// The two verdicts stay side by side on a laptop window too, and the note gives way.
 	for (const width of [1920, 1512, 1120, 900, 700]) {
 		await desk.setViewportSize({ width, height: width === 1920 ? 1080 : 700 })
@@ -351,6 +361,10 @@ try {
 	assert(demo, 'the three examples are taken: use a new state folder')
 	await desk.locator('.bug-cell', { hasText: `Ejemplo ${demo}` }).click()
 	await desk.getByRole('heading', { name: `Caso ${demo}, de ejemplo` }).waitFor()
+	const demoComplaint = (await bugs(teacher)).demos.find((item) => item.number === demo).complaint
+	assert.equal(await desk.locator('.bug-complaint blockquote').innerText(), demoComplaint)
+	assert.notEqual(demoComplaint, qaComplaint)
+	await shot(desk, 'profesor-07b-ejemplo-con-queja')
 	await desk.getByRole('button', { name: 'Enviar reporte' }).click()
 	assert.equal(await desk.locator('.bug-form__missing li').count(), 7)
 	await desk.locator('#bug-title').fill('El aldeano no acepta esmeraldas')
@@ -368,6 +382,7 @@ try {
 	await desk.locator('.bug-shots img').first().evaluate((image) => image.complete && image.naturalWidth > 0 || new Promise((resolve) => image.addEventListener('load', resolve)))
 	assert((await desk.locator('.bug-report__title').boundingBox()).y > 0, 'the example opens from its top')
 	assert.equal(await desk.locator('.bug-state').count(), 0, 'an example has no state until Leo marks it')
+	assert.equal(await desk.locator('.bug-read .bug-complaint blockquote').innerText(), demoComplaint)
 	await shot(desk, 'profesor-09-ejemplo-enviado')
 	assert.equal((await bugs(teacher)).demos.find((item) => item.number === demo).status, 'sent')
 	await desk.getByRole('button', { name: 'Volver' }).click()
@@ -387,6 +402,9 @@ try {
 	const second = (await bugs(qa.context)).cases
 	assert.equal(second.length, 2)
 	await page.getByRole('heading', { name: `Tu caso es el ${second[1].number}` }).waitFor()
+	// The new case brings its own complaint; the first one keeps its own.
+	assert.notEqual(second[1].complaint, qaComplaint)
+	assert.equal(await page.locator('.bug-complaint blockquote').innerText(), second[1].complaint)
 	await shot(page, 'alumno-08-otro-caso')
 	// The page of a student who could not be repeated shows Leo's note and lets them correct.
 	const caroPage = await caro.context.newPage(); watch(caroPage)

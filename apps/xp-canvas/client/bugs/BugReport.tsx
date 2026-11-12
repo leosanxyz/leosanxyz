@@ -9,6 +9,12 @@ export const fileUrl = (file: BugFile) => `/api/portal/bugs/files/${file.id}`
 export const TEACHER_STATUS: Record<BugStatus, string> = { none: 'Sin reporte', sent: 'Por probar', repeated: 'Lo repetí', failed: 'No pude repetirlo' }
 export const STUDENT_STATUS: Record<BugStatus, string> = { none: 'Sin enviar', sent: 'Enviado', repeated: 'Leo lo repitió', failed: 'Leo no pudo repetirlo' }
 
+/** What a player said about the case. With `ask`, the line that tells the student what to do with it. */
+export function Complaint({ text, ask = false }: { text: string; ask?: boolean }) {
+	if (!text) return null
+	return <figure className="bug-complaint"><figcaption>Un jugador dijo</figcaption><blockquote>{text}</blockquote>{ask && <p>Tu trabajo es encontrar cuándo pasa y cuándo no.</p>}</figure>
+}
+
 /** One of the logo's shapes per state. The one waiting for Leo is the only one that moves. */
 export function StatusMark({ status }: { status: BugStatus }) {
 	return <i className="bug-mark" data-status={status} aria-hidden="true" />
@@ -79,6 +85,7 @@ export function Reading({ report, onChange }: { report: BugReport; onChange: (re
 		finally { setBusy(false) }
 	}
 	return <div className="bug-read" data-testid="bug-read">
+		<Complaint text={report.complaint} />
 		<ReportBody report={report} follow />
 		<footer className="bug-verdict">
 			{error && <p className="xp-error" role="alert">{error}</p>}

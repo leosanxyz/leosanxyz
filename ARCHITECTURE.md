@@ -175,6 +175,8 @@ El roster privado del profesor trae `plate` y `frame` junto a `card`. La lista d
 
 `/bugs` es un formulario de reporte de bugs para una clase. Cada alumno recibe un número de caso, que es el que escribe en el juego con `/caso N`: del 1 al 3 son los ejemplos del profesor y del 4 al 20, de los alumnos (`shared/bugs.ts`). Esos rangos están acordados con el juego. La respuesta de cada caso no vive en el portal.
 
+Cada caso lleva la queja de un jugador, que dice qué falla y no cuándo (`worker/bugComplaints.ts`). Ese archivo es solo del Worker: el cliente no lo importa, así que las quejas no viajan en el código que descarga el navegador. El servidor añade la queja a cada caso del alumno y a cada reporte que su lector puede ver; un alumno recibe únicamente la de sus casos. No se guarda en D1 y lo que envía el alumno no puede cambiarla.
+
 La migración `0011_bug_reports.sql` crea tres tablas en D1:
 
 | Tabla | Contenido |
