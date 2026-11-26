@@ -1,0 +1,51 @@
+/* Temporizador en el canvas: la tarjeta está llena de tiempo y se vacía. Al terminar se enciende entera. */
+.temporizador { pointer-events: all; overflow: visible; }
+.temporizador__contenido { position: relative; transform-origin: 0 0; color: #24231f; font-family: var(--tl-font-sans, sans-serif); user-select: none; }
+.temporizador__tarjeta { position: absolute; inset: 0; box-sizing: border-box; overflow: hidden; border: 1px solid #c9c5bc; border-radius: 16px; background: #fffdfa; transition: background-color 400ms ease, border-color 400ms ease; }
+.temporizador__nivel { position: absolute; inset: -4px 0 0; border-top: 4px solid #eba92b; background: #ffc54a; transform: translateY(calc((1 - var(--nivel)) * 100%)); transition: transform 360ms cubic-bezier(.2, .8, .3, 1), background-color 600ms ease, border-color 600ms ease, filter 400ms ease; }
+.temporizador__contenido[data-estado="running"] .temporizador__nivel { transition: transform 1s linear, background-color 600ms ease, border-color 600ms ease, filter 400ms ease; }
+.temporizador__contenido[data-poco="true"] .temporizador__nivel { border-color: #e9694f; background: #ff8a6e; }
+.temporizador__contenido[data-estado="paused"] .temporizador__nivel { filter: saturate(.4) brightness(1.06); }
+
+.temporizador__tiempo { position: absolute; inset: 0 0 24px; display: flex; align-items: center; justify-content: center; font-size: 196px; font-weight: 700; line-height: 1; transition: color 400ms ease; }
+.temporizador__tiempo[data-largo="true"] { font-size: 158px; }
+/* Cada cifra ocupa una celda fija: el tiempo no baila al cambiar de número. */
+.temporizador__tiempo span { width: .62em; text-align: center; }
+.temporizador__tiempo span[data-puntos="true"] { width: .3em; translate: 0 -.07em; }
+.temporizador__contenido[data-estado="paused"] .temporizador__tiempo { animation: temporizador-pausa 1.6s ease-in-out infinite; }
+
+/* En cero: tarjeta coral, cifras claras y un halo que respira. Se nota desde el fondo del salón. */
+.temporizador__contenido[data-estado="done"] .temporizador__tarjeta { border-color: #c9513a; background: #e9694f; }
+.temporizador__contenido[data-estado="done"] .temporizador__nivel { opacity: 0; }
+.temporizador__contenido[data-estado="done"] .temporizador__tiempo { color: #fffdfa; }
+.temporizador__halo { position: absolute; inset: 0; border-radius: 16px; box-shadow: 0 0 0 10px #e9694f59, 0 0 70px 18px #ff8a6e; opacity: 0; pointer-events: none; }
+.temporizador__contenido[data-estado="done"] .temporizador__halo { animation: temporizador-halo 1.8s ease-in-out infinite; }
+@keyframes temporizador-halo { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes temporizador-pausa { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+.temporizador__controles { position: absolute; left: 0; right: 0; bottom: 20px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.temporizador__controles :is(button, input) { pointer-events: all; font: inherit; touch-action: manipulation; }
+.temporizador__controles button { cursor: pointer; }
+/* Selector segmentado: la ficha oscura se desliza a la opción elegida. */
+.temporizador__duracion { --celda: 52px; position: relative; display: flex; padding: 3px; border: 1px solid #d4d0c8; border-radius: 12px; background: #fffdfa; }
+.temporizador__duracion > i { position: absolute; top: 3px; left: 3px; width: var(--celda); height: 38px; border-radius: 9px; background: #24231f; transform: translateX(calc(var(--elegida) * var(--celda))); transition: transform 220ms cubic-bezier(.2, .8, .3, 1), width 220ms cubic-bezier(.2, .8, .3, 1); }
+.temporizador__duracion:has(input[data-elegida="true"]) > i { width: 72px; }
+.temporizador__controles .temporizador__duracion :is(button, input) { position: relative; box-sizing: border-box; width: var(--celda); height: 38px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: #24231f; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; transition: color 160ms ease; }
+.temporizador__controles .temporizador__duracion :is(button[aria-pressed="true"], input[data-elegida="true"]) { color: #fffdfa; }
+.temporizador__controles .temporizador__duracion input { width: 72px; cursor: text; user-select: text; }
+.temporizador__duracion input::placeholder { color: #8a877f; font-weight: 400; }
+.temporizador__duracion input[data-elegida="true"]::selection { background: #fffdfa55; }
+.temporizador__controles .temporizador__boton { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 124px; height: 46px; padding: 0 18px; border: 0; border-radius: 12px; background: #24231f; color: #fffdfa; font-size: 17px; font-weight: 600; white-space: nowrap; }
+.temporizador__controles .temporizador__icono { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid #d4d0c8; border-radius: 50%; background: #fffdfa; color: #24231f; }
+.temporizador__contenido[data-estado="done"] .temporizador__icono { border-color: #fffdfa; }
+.temporizador__controles button:active { transform: scale(.97); }
+.temporizador__controles :is(button, input):focus-visible { outline: 3px solid #078aa3; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+	.temporizador__controles .temporizador__boton:hover { background: #3a3832; }
+	.temporizador__controles .temporizador__icono:hover { background: #f5f3ee; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.temporizador__nivel, .temporizador__duracion > i { transition: none !important; }
+	.temporizador__contenido[data-estado="paused"] .temporizador__tiempo { animation: none; opacity: .6; }
+	.temporizador__contenido[data-estado="done"] .temporizador__halo { animation: none; opacity: 1; }
+}

@@ -43,7 +43,8 @@ const router = AutoRouter<IRequest, [env: CanvasEnv, ctx: ExecutionContext]>({
 	.get('/.well-known/oauth-protected-resource/mcp', (request, env) => portalEnabled(env) ? protectedResourceMetadata(request) : error(404, 'Not found'))
 	.get('/api/health', () =>
 		Response.json(
-			{ ok: true, service: 'xp-canvas' },
+			// `now` deja que cada navegador mida el desfase de su reloj; el temporizador cuenta con esa hora.
+			{ ok: true, service: 'xp-canvas', now: Date.now() },
 			{ headers: { 'cache-control': 'no-store' } }
 		)
 	)

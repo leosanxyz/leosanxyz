@@ -665,6 +665,9 @@ summary {
 .canvas-board-title { max-width: 220px; min-width: 0; min-height: 44px; border: 0; padding: 0 5px; background: transparent; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--xp-ink); font: inherit; font-size: 18px; font-weight: 400; letter-spacing: -.01em; cursor: pointer; }
 .canvas-board-title:disabled { cursor: default; }
 @media (max-width: 1100px) { .canvas-board-title { max-width: 160px; }.canvas-header { gap: 6px; } }
+/* Seis piezas no caben junto al título en un iPad: ahí se aprietan y el temporizador queda como ícono. */
+.header-timer svg { display: none; }
+@media (max-width: 1100px) { .canvas-actions .header-question { padding: 0 12px; }.header-timer span { display: none; }.header-timer svg { display: block; } }
 @media (max-width: 650px) { .canvas-board-title { max-width: 100px; font-size: 14px; }.canvas-identity { gap: 2px; } }
 
 .canvas-header .canvas-page-settings {

@@ -66,6 +66,7 @@ import type { CapsuleReply, CapsuleShape } from '../../shared/capsuleShape'
 import { ParejasContext } from '../parejas/ParejasContext'
 import { ParejasDialog } from '../parejas/ParejasDialog'
 import type { ParejasShape } from '../../shared/parejasShape'
+import { insertTemporizador } from '../temporizador/TemporizadorShapeUtil'
 import { ObsContext, useObs } from '../obs/useObs'
 import { ObsChapters, ObsLiveBorder, SongCard } from '../obs/ObsChapters'
 
@@ -381,6 +382,7 @@ function CanvasRoom({
 					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question" disabled={!editor} onClick={() => setMailboxDialog('new')}>Buzón</button>}
 					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question" disabled={!editor} onClick={() => setCapsuleDialog('new')}>Cápsula</button>}
 					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question" disabled={!editor} onClick={() => setParejasDialog('new')}>Parejas</button>}
+					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question header-timer" aria-label="Temporizador" title="Temporizador" disabled={!editor} onClick={() => editor && insertTemporizador(editor)}><Icon name="timer" size={20} /><span>Temporizador</span></button>}
 					{isEditor && <><button type="button" className="header-resources" aria-expanded={showResources} disabled={!editor} onClick={toggleResources}>Recursos</button><button type="button" className="header-emojis" aria-expanded={showEmojis} disabled={!editor} onClick={toggleEmojis} aria-label="Emojis"><Icon name="smile" size={20} /></button></>}
 					{isEditor && (
 						<>

@@ -35,6 +35,19 @@ describe('canvas imports', () => {
 		}
 		expect(parseQuestionCommand({ action: 'capsule-draw', shapeId: 'shape:capsula' })).toEqual({ action: 'capsule-draw', shapeId: 'shape:capsula' })
 	})
+	it('copies a running timer back to ready and rejects impossible durations', () => {
+		const props = { w: 640, h: 400, duration: 20 * 60_000, endsAt: 1_800_000_000_000, pausedLeft: 0 }
+		const timer = canvasSchema.types.shape.create({ id: 'shape:tiempo' as never, type: 'temporizador', parentId: page.id, index: 'a1' as never, x: 0, y: 0, rotation: 0, isLocked: false, opacity: 1, meta: {}, props })
+		const copy = emptyMailboxes(validateBoardSnapshot({ ...snapshot, documents: [...snapshot.documents, { state: timer, lastChangedClock: 1 }, { state: { ...timer, id: 'shape:pausa', props: { ...props, endsAt: 0, pausedLeft: 90_000 } }, lastChangedClock: 1 }] }))
+		for (const id of ['shape:tiempo', 'shape:pausa']) {
+			const copied = copy.documents.find((record) => record.state.id === id)?.state as TLRecord | undefined
+			expect(copied?.typeName === 'shape' && copied.type === 'temporizador' && copied.props).toEqual({ ...props, endsAt: 0 })
+		}
+		for (const wrong of [{ duration: 0 }, { duration: 1000 * 60_000 }, { endsAt: -1 }, { pausedLeft: -1 }, { extra: true }]) {
+			expect(() => validateBoardSnapshot({ ...snapshot, documents: [...snapshot.documents, { state: { ...timer, props: { ...props, ...wrong } }, lastChangedClock: 1 }] })).toThrow()
+		}
+	})
+
 	it('copies a mailbox closed and empty, and rejects impossible counts', () => {
 		const props = { w: 440, h: 560, prompt: '¿Qué notaste?', open: true, round: 3, count: 12, drawn: 4, letter: 'La sombra del pez', letterId: 'carta-1' }
 		const mailbox = canvasSchema.types.shape.create({ id: 'shape:buzon' as never, type: 'mailbox', parentId: page.id, index: 'a1' as never, x: 0, y: 0, rotation: 0, isLocked: false, opacity: 1, meta: {}, props })

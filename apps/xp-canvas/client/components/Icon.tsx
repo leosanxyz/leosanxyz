@@ -28,6 +28,7 @@ const paths = {
 	search: 'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM21 21l-5-5',
 	play: 'm8 5 11 7-11 7Z',
 	pause: 'M8 5v14M16 5v14',
+	timer: 'M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM12 10v4M9.5 2.5h5M12 2.5V6',
 	file: 'M14 3H5v18h14V8Zm0 0v5h5M8 12h8M8 16h5',
 	image: 'M3 3h18v18H3ZM3 17l6-6 4 4 3-3 5 5M15 7h.01',
 	audio: 'M9 18V5l11-2v13M9 8l11-2M9 18c0 3-6 3-6 0s6-3 6 0ZM20 16c0 3-6 3-6 0s6-3 6 0Z',
