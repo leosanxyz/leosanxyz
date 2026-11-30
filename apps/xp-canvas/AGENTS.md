@@ -17,7 +17,7 @@ Rutas relativas a `apps/xp-canvas/`.
 | Gachapon | `client/gachapon/` |
 | Tienda | `client/shop/`, `worker/shop.ts`, `shared/shop.ts` |
 | Cosméticos: placas, marcos y su catálogo | `client/cosmetics/`, `shared/cosmetics.ts`, `worker/cosmetics.ts` |
-| Caza de bugs | `client/bugs/`, `worker/bugs.ts`, `shared/bugs.ts` |
+| Reporte de bug y su PDF | `client/bugs/`, `worker/bugs.ts`, `shared/bugs.ts` |
 | Demo de Esquiva | `client/esquiva/` |
 | Buzón | `client/mailbox/`, `shared/mailboxShape.ts` |
 | Parejas | `client/parejas/`, `shared/parejasShape.ts` |

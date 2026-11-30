@@ -1,30 +1,4 @@
-/* The case number sits on a black tile, like the letters of the logo. */
-.bug-tile { display: inline-grid; place-items: center; flex: none; width: 2.2em; aspect-ratio: 1; background: var(--xp-ink); color: #fff; font-family: var(--xp-mono); font-weight: 500; font-style: normal; font-variant-numeric: tabular-nums; line-height: 1; }
-
-/* One of the logo's shapes per state; only the report waiting for Leo turns. */
-.bug-mark { display: inline-block; flex: none; width: 14px; height: 14px; }
-.bug-mark[data-status='none'] { border: 1.5px solid var(--xp-muted); border-radius: 50%; }
-.bug-mark[data-status='sent'] { background: var(--xp-yellow); clip-path: polygon(50% 0%, 100% 100%, 0% 100%); animation: bug-mark-spin 2.4s linear infinite; }
-.bug-mark[data-status='repeated'] { background: var(--xp-green); border-radius: 50%; }
-.bug-mark[data-status='failed'] { background: var(--xp-red); }
-@keyframes bug-mark-spin { to { transform: rotate(360deg); } }
-
 .bug-page { display: grid; gap: 28px; max-width: 760px; padding-bottom: 64px; }
-.bug-case { display: flex; align-items: center; gap: 20px; }
-.bug-case .bug-tile { width: 96px; font-size: 44px; }
-.bug-case h2 { margin: 0; font-size: 36px; font-weight: 400; letter-spacing: -.02em; line-height: 1.1; }
-.bug-case p { margin: 8px 0 0; color: var(--xp-text-2); }
-.bug-case code { padding: 2px 8px; border: 1px solid var(--xp-line); background: #fff; color: var(--xp-ink); font-family: var(--xp-mono); font-size: 15px; }
-/* The player's complaint reads as a quote: an ink bar and larger type, in the page's own size or the stream's. */
-.bug-complaint { --size: 17px; margin: 0; padding: 2px 0 2px 20px; border-left: 3px solid var(--xp-ink); font-size: var(--size); }
-.bug-complaint figcaption { color: var(--xp-text-2); font-size: .8em; }
-.bug-complaint blockquote { margin: .2em 0 0; font-size: 1.4em; line-height: 1.3; overflow-wrap: anywhere; }
-.bug-complaint p { margin: .7em 0 0; }
-.bug-read .bug-complaint { --size: clamp(20px, 1.55vw, 30px); margin-bottom: 1.4em; }
-.bug-read .bug-complaint blockquote { font-size: 1.15em; }
-.bug-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-.bug-tabs button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--xp-line); background: #fff; color: var(--xp-text-2); font: inherit; cursor: pointer; }
-.bug-tabs button[aria-current] { border-color: var(--xp-ink); color: var(--xp-ink); }
 
 .bug-form { gap: 28px; }
 .bug-form fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -45,12 +19,6 @@
 .bug-form__steps .xp-icon-button { position: absolute; top: 2px; right: 2px; color: var(--xp-muted); }
 .bug-form__steps .xp-icon-button:disabled { visibility: hidden; }
 .bug-form__add { display: inline-flex; align-items: center; gap: 8px; justify-self: start; }
-.bug-form__choices { display: grid; grid-template-columns: repeat(3, 1fr); }
-.bug-form__choices label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; margin-left: -1px; border: 1px solid var(--xp-line); background: #fff; color: var(--xp-ink); font-size: 16px; cursor: pointer; }
-.bug-form__choices label:first-child { margin-left: 0; }
-.bug-form__choices input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; }
-.bug-form__choices label:has(input:checked) { z-index: 1; border-color: var(--xp-ink); background: var(--xp-ink); color: #fff; }
-.bug-form__choices label:has(input:focus-visible) { z-index: 2; outline: 2px solid var(--xp-ink); outline-offset: 2px; }
 .bug-form__drop { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 10px; border: 1px dashed var(--xp-muted); background: #fff; }
 .bug-form__drop figure { position: relative; margin: 0; aspect-ratio: 16 / 10; overflow: hidden; background: #f1f3f5; }
 .bug-form__drop img, .bug-form__drop video { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -61,7 +29,7 @@
 .bug-form__uploading progress { width: 96px; accent-color: var(--xp-ink); }
 .bug-form__pick { display: grid; place-content: center; justify-items: center; gap: 6px; aspect-ratio: 16 / 10; padding: 8px; border: 0; background: #f1f3f5; color: var(--xp-text-2); font: inherit; font-size: 14px; cursor: pointer; }
 .bug-form__pick[aria-invalid='true'] { box-shadow: inset 0 0 0 1px #be123c; }
-.bug-form__pick:focus-visible, .bug-tabs button:focus-visible, .bug-form__missing button:focus-visible { outline: 2px solid var(--xp-ink); outline-offset: 2px; }
+.bug-form__pick:focus-visible, .bug-form__missing button:focus-visible { outline: 2px solid var(--xp-ink); outline-offset: 2px; }
 .bug-form__limits { margin: 0; color: var(--xp-text-2); font-size: 14px; line-height: 1.5; }
 .bug-form__missing { padding: 2px 0 2px 16px; border-left: 3px solid var(--xp-red); }
 .bug-form__missing strong { font-weight: 500; }
@@ -71,8 +39,12 @@
 
 .bug-outcome { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 20px; border: 1px solid var(--xp-line); background: #fff; }
 .bug-outcome > div:first-child { flex: 1 1 240px; min-width: 0; }
-.bug-outcome__actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.bug-outcome strong { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; }
+.bug-outcome strong { font-size: 18px; font-weight: 500; }
+.bug-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bug-share p { flex-basis: 100%; margin: 0; }
+.bug-share__note { color: var(--xp-text-2); font-size: 14px; }
+.bug-form__actions .bug-share { margin-right: auto; }
+.bug-form__times { max-width: 160px; font-variant-numeric: tabular-nums; }
 .bug-outcome p { margin: 8px 0 0; color: var(--xp-text-2); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Every size inside a report hangs from --size, so Leo's screen scales the whole thing at once. */
@@ -104,45 +76,23 @@
 .bug-zoom__turn { position: absolute; bottom: 14px; left: 50%; display: flex; align-items: center; gap: 16px; transform: translateX(-50%); font-size: 18px; font-variant-numeric: tabular-nums; cursor: default; }
 @keyframes bug-zoom-in { from { opacity: 0; transform: scale(.97); } }
 
-/* Leo's reading screen is a section of the portal like the rest, sidebar included. Its type is sized from the window so a 1080p stream reads from the back of the room. */
-.board-header h1 .bug-tile { margin-right: 14px; font-size: .8em; vertical-align: middle; }
-.bug-state { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; white-space: nowrap; }
-.bug-state[data-status='sent'] { color: var(--xp-text-2); font-weight: 400; }
-.bug-state .bug-mark, .bug-verdict .bug-mark { width: 16px; height: 16px; }
+/* Leo's reading screen is a section of the portal like the rest, sidebar included. Its type is sized from the window so a projector reads from the back of the room. */
 .bug-read .bug-report { --size: clamp(20px, 1.55vw, 30px); padding-bottom: 48px; }
-/* The verdict stays at the bottom of the main column while the report scrolls under it. The column gives up its bottom padding here so the bar rests on the edge at every window size. */
-.board-main:has(> .bug-read) { padding-bottom: 0; }
-.bug-verdict { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--xp-line); background: var(--xp-paper); }
-.bug-verdict .xp-error { flex-basis: 100%; margin: 0; font-size: 16px; }
-/* The note gives way first; the two buttons always stay side by side. */
-.bug-verdict input { flex: 1 1 240px; min-width: 0; max-width: 640px; min-height: 64px; margin-right: auto; padding: 10px 16px; border: 1px solid var(--xp-line); border-radius: 0; background: #fff; color: var(--xp-ink); font: inherit; font-size: 20px; }
-.bug-verdict__buttons { display: flex; flex: none; gap: 12px; }
-.bug-verdict input:focus-visible { outline: none; border-color: var(--xp-ink); box-shadow: inset 0 0 0 1px var(--xp-ink); }
-.bug-verdict button { display: inline-flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 28px; white-space: nowrap; border: 1px solid var(--xp-ink); background: #fff; color: var(--xp-ink); font: inherit; font-size: 22px; font-weight: 500; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, transform 120ms ease; }
-.bug-verdict button:active:not(:disabled) { transform: scale(.97); }
-.bug-verdict button:focus-visible { outline: 2px solid var(--xp-ink); outline-offset: 2px; }
-.bug-verdict button[data-verdict='repeated'][aria-pressed='true'] { border-color: var(--xp-green); background: var(--xp-green); }
-.bug-verdict button[data-verdict='failed'][aria-pressed='true'] { border-color: var(--xp-red); background: var(--xp-red); }
-.bug-verdict button[aria-pressed='true'] .bug-mark { background: var(--xp-ink); }
+.bug-read__when { margin: 0 0 1.2em; color: var(--xp-text-2); font-size: clamp(15px, 1vw, 20px); }
 
 .bug-list { margin-bottom: 36px; }
 .bug-list h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 16px; font-weight: 400; }
 .bug-list h2 span { color: var(--xp-text-2); font-variant-numeric: tabular-nums; }
 .bug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
-.bug-cell { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: stretch; gap: 14px; min-height: 64px; padding: 0 16px 0 0; border: 1px solid var(--xp-line); background: #fff; color: inherit; font: inherit; text-align: left; }
+.bug-cell { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; min-height: 64px; padding: 10px 16px; border: 1px solid var(--xp-line); background: #fff; color: inherit; font: inherit; text-align: left; }
+.bug-cell[data-empty] { color: var(--xp-text-2); }
 button.bug-cell { cursor: pointer; transition: border-color 150ms ease, transform 120ms ease; }
 button.bug-cell:active { transform: scale(.98); }
 button.bug-cell:focus-visible { outline: 2px solid var(--xp-ink); outline-offset: 2px; }
-.bug-cell .bug-tile { width: 56px; height: 100%; min-height: 64px; aspect-ratio: auto; font-size: 22px; }
-/* The state is the tile's last line, on the same left edge as the name and the title, and at the same height across a row. */
-.bug-cell__state { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 5px; font-size: 14px; white-space: nowrap; }
-.bug-cell__state .bug-mark { width: 12px; height: 12px; }
-.bug-grid[data-wide] { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
-.bug-cell[data-status='none'] .bug-tile { background: #eceff3; color: var(--xp-text-2); }
-.bug-cell__text { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; padding: 10px 0; }
-.bug-cell__text strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.bug-cell strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 /* The report's title in full, on two lines if it needs them: Leo picks the next report by it. */
-.bug-cell__text small { display: -webkit-box; overflow: hidden; color: #4b5563; font-size: 14px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.bug-cell small { display: -webkit-box; overflow: hidden; color: #4b5563; font-size: 14px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.bug-cell__meta { margin-top: 2px; color: var(--xp-text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .bug-group { display: flex; align-items: center; gap: 8px; color: var(--xp-text-2); font-size: 14px; }
 .bug-group select { min-height: 44px; padding: 8px 10px; border: 1px solid var(--xp-line); border-radius: 0; background: #fff; color: var(--xp-ink); font: inherit; }
 
@@ -151,13 +101,7 @@ button.bug-cell:focus-visible { outline: 2px solid var(--xp-ink); outline-offset
 	.bug-form__pick:hover { color: var(--xp-ink); }
 }
 @media (max-width: 700px) { .bug-report__pair { grid-template-columns: 1fr; } }
-/* In a narrow window the note takes a row and the two verdicts share the next one. */
-@media (max-width: 900px) {
-	.bug-verdict input { max-width: none; }
-	.bug-verdict__buttons { flex: 1 1 100%; }
-	.bug-verdict button { flex: 1; justify-content: center; padding-inline: 12px; font-size: 18px; }
-}
 @media (prefers-reduced-motion: reduce) {
-	.bug-mark[data-status='sent'], .bug-zoom { animation: none; }
-	.bug-verdict button:active:not(:disabled), button.bug-cell:active { transform: none; }
+	.bug-zoom { animation: none; }
+	button.bug-cell:active { transform: none; }
 }

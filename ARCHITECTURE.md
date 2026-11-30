@@ -42,7 +42,7 @@ Las rutas públicas son `/`, `/arte`, `/escritura` y `/software`; `/test-screens
 | `/autorizar` | Permiso OAuth que el alumno da a su agente |
 | `/perfil` | Cuenta, contraseña y pase |
 | `/tienda` | Tienda de cartas y cosméticos del alumno; el profesor la ve sin comprar |
-| `/bugs` | Caza de bugs: el caso y el reporte del alumno; la lista del grupo y la lectura en grande para el profesor |
+| `/bugs` | Reporte de bug del juego de cada alumno, con PDF; la lista del grupo y la lectura en grande para el profesor |
 | `/mi-pase` | Acceso anterior al editor del pase |
 | `/bienvenida` | Repetición de la bienvenida del alumno |
 | `/bienvenida/demo`, `/bienvenida/revision` | Herramientas de desarrollo, excluidas del build de producción |
@@ -173,25 +173,22 @@ Lo equipado vive en el borrador del pase: `plate`, `frame` y `effect` junto a `h
 
 El roster privado del profesor trae `plate` y `frame` junto a `card`. La lista de alumnos conectados del canvas pide `GET /api/portal/plates?board=…&ids=…`, con hasta 100 identificadores: exige acceso de lectura a ese canvas y devuelve solo la placa de los alumnos que lo comparten (con acceso concedido o su dueño), que es pública como el nombre en esa lista; un identificador ajeno al canvas no aparece. El cliente vuelve a pedirla al entrar alguien nuevo y cada minuto.
 
-## Caza de bugs
+## Reporte de bug
 
-`/bugs` es un formulario de reporte de bugs para una clase. Cada alumno recibe un número de caso, que es el que escribe en el juego con `/caso N`: del 1 al 3 son los ejemplos del profesor y del 4 al 20, de los alumnos (`shared/bugs.ts`). Esos rangos están acordados con el juego. La respuesta de cada caso no vive en el portal.
+`/bugs` es el formulario donde cada alumno reporta un bug de su propio juego: título, qué pasa, qué debería pasar, pasos desde que abre el juego, cuándo no pasa, cuántas veces seguidas lo hizo pasar y evidencia de antes y después. El borrador vive en `localStorage` hasta que lo guarda. Copiar para Codex arma el texto con `codexText` (`shared/bugs.ts`), y Descargar PDF lo arma en el navegador con jsPDF (`client/bugs/pdf.ts`), que solo se descarga al pulsar el botón. Las capturas se redibujan en un `<canvas>` como JPEG para que el PDF acepte también WebP y GIF; los videos aparecen como nota.
 
-Cada caso lleva la queja de un jugador, que dice qué falla y no cuándo (`worker/bugComplaints.ts`). Ese archivo es solo del Worker: el cliente no lo importa, así que las quejas no viajan en el código que descarga el navegador. El servidor añade la queja a cada caso del alumno y a cada reporte que su lector puede ver; un alumno recibe únicamente la de sus casos. No se guarda en D1 y lo que envía el alumno no puede cambiarla.
-
-La migración `0011_bug_reports.sql` crea tres tablas en D1:
+Usa las tablas de `0011_bug_reports.sql`, sin migración nueva. El reporte de cada alumno es su fila de `bug_reports` con `case_number = 1` (`OWN_CASE`): la tabla exige un caso del 1 al 20 y en la caza de la clase 18 los alumnos solo tuvieron del 4 al 20. Lo de esa clase sigue en D1 sin cambios y la página ya no lo muestra: los casos de `bug_cases`, los reportes con otros números, los veredictos y el ejemplo del profesor, que es su fila con caso 1. Por eso el profesor puede abrir el formulario en vista previa, subir archivos y descargar el PDF, pero no guardarlo.
 
 | Tabla | Contenido |
 | --- | --- |
-| `bug_cases` | El caso de cada alumno. La clave única `(group_key, case_number)` impide repetir un número dentro de un grupo; `group_key` es el grupo del alumno al recibirlo, o vacío si no tiene. |
-| `bug_reports` | Un reporte por alumno y caso: el texto en `report_json`, su `revision`, el veredicto (`repeated` o `failed`) y la nota del profesor. |
-| `bug_files` | Las capturas y el video de un reporte, con su dueño. El archivo está en R2 con la clave `bugs/<id>`. |
+| `bug_reports` | Un reporte por alumno con caso 1: el texto en `report_json` y su `revision`. Las columnas de veredicto y nota quedan de la clase 18. |
+| `bug_files` | Las capturas y los videos de un reporte, con su dueño. El archivo está en R2 con la clave `bugs/<id>`. |
 
-`GET /api/portal/bugs` usa la identidad de la sesión. A un alumno le devuelve solo sus casos y sus reportes, y le asigna un caso al azar la primera vez; al profesor, los alumnos activos con su caso y su estado. El alumno necesita la bienvenida terminada. El `INSERT` del caso solo procede si el alumno sigue teniendo los casos que tenía al pedirlo, así que dos pestañas abiertas a la vez terminan con uno. `POST /api/portal/bugs/cases` da otro caso libre del grupo cuando todos los suyos ya tienen reporte y ninguno espera corrección tras un «No pude repetirlo».
+`GET /api/portal/bugs` usa la identidad de la sesión: al alumno le devuelve solo su reporte; al profesor, los grupos y los alumnos activos con el título, la hora y el número de evidencias de su reporte. El alumno necesita la bienvenida terminada.
 
-`PUT /api/portal/bugs/reports/<caso>` guarda el reporte del dueño del caso. Cliente y servidor usan la misma función, `reportProblems`, para decidir qué falta. Reenviar sube la revisión y borra el veredicto; un reporte que el profesor ya repitió no se puede cambiar. El guardado y la limpieza de archivos van en una misma transacción de D1 (`batch`): el reporte entra solo si todos sus archivos siguen ahí y después se borran las filas que el reporte guardado no muestra, así que dos reenvíos cruzados no dejan un reporte apuntando a una captura borrada. `POST …/reports/<alumno>/<caso>/verdict`, solo del profesor, lleva la revisión que leyó: si el alumno reenvió entretanto, responde 409.
+`PUT /api/portal/bugs/report` guarda el reporte del alumno de la sesión; el profesor recibe 404. Cliente y servidor usan la misma función, `reportProblems`, para decidir qué falta. Guardar otra vez lo reemplaza y sube la revisión. El guardado y la limpieza de archivos van en una misma transacción de D1 (`batch`): el reporte entra solo si todos sus archivos siguen ahí y después se borran las filas que el reporte guardado no muestra, así que dos guardados cruzados no dejan un reporte apuntando a una captura borrada.
 
-`GET …/reports/<alumno>/<caso>` y `GET …/files/<id>` responden al dueño y al profesor. A cualquier otro alumno le responden 404, igual que si no existieran. Las subidas van de la solicitud al bucket sin pasar enteras por memoria y después se leen sus primeros bytes para comprobar que el archivo es lo que dice: PNG, JPG, WebP o GIF de hasta 10 MB, y MP4 o WebM de hasta 50 MB. Cada caso admite 12 archivos pendientes. Quitar una captura del formulario llama a `DELETE …/files/<id>`, que la borra salvo que el reporte enviado todavía la muestre; al guardar el reporte se borran las que no quedaron en él. Las descargas admiten rangos y usan `private, no-store`.
+`GET …/reports/<alumno>` y `GET …/files/<id>` responden al dueño y al profesor. A cualquier otro alumno le responden 404, igual que si no existieran. Las subidas (`POST …/files`) van de la solicitud al bucket sin pasar enteras por memoria y después se leen sus primeros bytes para comprobar que el archivo es lo que dice: PNG, JPG, WebP o GIF de hasta 10 MB, y MP4 o WebM de hasta 50 MB. Un reporte lleva hasta 6 capturas y 2 videos, y cada cuenta admite 12 archivos pendientes. Quitar una captura del formulario llama a `DELETE …/files/<id>`, que la borra salvo que el reporte guardado todavía la muestre; al guardar el reporte se borran las que no quedaron en él. Las descargas admiten rangos y usan `private, no-store`.
 
 ## Cuentas y secretos
 

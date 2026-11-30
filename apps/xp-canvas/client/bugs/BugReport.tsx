@@ -1,23 +1,33 @@
 import { useState } from 'react'
 import { Dialog } from 'radix-ui'
-import { FREQUENCY_LABEL, NOTE_MAX, bugStatus, type BugFile, type BugReport, type BugStatus, type BugVerdict } from '../../shared/bugs'
+import { codexText, hasContent, type BugDraft, type BugFile, type BugReport } from '../../shared/bugs'
 import { Icon } from '../components/Icon'
-import { portalRequest } from '../portal/api'
+import type { PdfAuthor } from './pdf'
 
 export const fileUrl = (file: BugFile) => `/api/portal/bugs/files/${file.id}`
-// A report without a verdict is, for the student, sent; for Leo, one he has yet to try.
-export const TEACHER_STATUS: Record<BugStatus, string> = { none: 'Sin reporte', sent: 'Por probar', repeated: 'Lo repetí', failed: 'No pude repetirlo' }
-export const STUDENT_STATUS: Record<BugStatus, string> = { none: 'Sin enviar', sent: 'Enviado', repeated: 'Leo lo repitió', failed: 'Leo no pudo repetirlo' }
 
-/** What a player said about the case. With `ask`, the line that tells the student what to do with it. */
-export function Complaint({ text, ask = false }: { text: string; ask?: boolean }) {
-	if (!text) return null
-	return <figure className="bug-complaint"><figcaption>Un jugador dijo</figcaption><blockquote>{text}</blockquote>{ask && <p>Tu trabajo es encontrar cuándo pasa y cuándo no.</p>}</figure>
-}
-
-/** One of the logo's shapes per state. The one waiting for Leo is the only one that moves. */
-export function StatusMark({ status }: { status: BugStatus }) {
-	return <i className="bug-mark" data-status={status} aria-hidden="true" />
+/** Copy for Codex and the PDF, the same two buttons on the form and on a saved report. */
+export function ReportActions({ draft, author, at }: { draft: BugDraft; author: PdfAuthor; at?: number }) {
+	const [busy, setBusy] = useState(false), [notice, setNotice] = useState(''), [error, setError] = useState('')
+	const empty = !hasContent(draft)
+	async function copy() {
+		setError('')
+		try { await navigator.clipboard.writeText(codexText(draft)); setNotice('Copiado. Pégalo en Codex.') }
+		catch { setError('No pude copiarlo. Inténtalo de nuevo.') }
+	}
+	async function pdf() {
+		if (busy) return
+		setBusy(true); setError(''); setNotice('')
+		try { await (await import('./pdf')).downloadReportPdf(draft, author, at) }
+		catch { setError('No pude armar el PDF. Inténtalo de nuevo.') }
+		finally { setBusy(false) }
+	}
+	return <div className="bug-share">
+		<button type="button" className="portal-button" disabled={empty} onClick={() => void copy()}>Copiar para Codex</button>
+		<button type="button" className="portal-button" disabled={empty || busy} onClick={() => void pdf()}>{busy ? 'Armando PDF…' : 'Descargar PDF'}</button>
+		{notice && <p className="bug-share__note" role="status">{notice}</p>}
+		{error && <p className="xp-error" role="alert">{error}</p>}
+	</div>
 }
 
 /** The report as it is read. With `follow`, each step is a button: Leo marks the ones he has done while the group watches. */
@@ -33,14 +43,14 @@ export function ReportBody({ report, follow = false }: { report: BugReport; foll
 			<section><h3>Qué pasa</h3><p>{report.actual}</p></section>
 			<section><h3>Qué debería pasar</h3><p>{report.expected}</p></section>
 		</div>
-		<section><h3>Pasos para repetirlo</h3>
+		<section><h3>Pasos desde que abres el juego</h3>
 			<ol className="bug-steps">{report.steps.map((step, index) => <li key={index} data-done={done.has(index) || undefined}>
 				{follow ? <button type="button" aria-pressed={done.has(index)} onClick={() => toggle(index)}><b>{index + 1}</b><span>{step}</span></button> : <div><b>{index + 1}</b><span>{step}</span></div>}
 			</li>)}</ol>
 		</section>
 		<div className="bug-report__pair">
-			<section><h3>Cuándo no pasa</h3><p>{report.unless}</p></section>
-			<section><h3>Cada cuánto pasa</h3><p>{FREQUENCY_LABEL[report.frequency]}</p></section>
+			<section><h3>Cuándo NO pasa</h3><p>{report.unless}</p></section>
+			<section><h3>Veces seguidas que pasó</h3><p>{report.times}</p></section>
 		</div>
 		<section><h3>Evidencia</h3>
 			<div className="bug-shots">{images.map((file, index) => <button type="button" key={file.id} onClick={() => setZoom(index)} aria-label={`Ver la captura ${index + 1} en grande`}><img src={fileUrl(file)} alt={`Captura ${index + 1}`} /></button>)}</div>
@@ -60,40 +70,4 @@ export function ReportBody({ report, follow = false }: { report: BugReport; foll
 			</Dialog.Content>
 		</Dialog.Portal></Dialog.Root>
 	</article>
-}
-
-/** The case and its author, for the shell's heading. */
-export function ReadingTitle({ report }: { report: BugReport }) {
-	return <><span className="bug-tile">{report.caseNumber}</span>{report.author}</>
-}
-
-export function ReadingState({ report }: { report: BugReport }) {
-	const status = bugStatus(report)
-	return <span className="bug-state" data-status={status}><StatusMark status={status} />{TEACHER_STATUS[status]}</span>
-}
-
-/** Leo following a report live: type sized for a stream, each step to mark, and the verdict always at hand under the report. */
-export function Reading({ report, onChange }: { report: BugReport; onChange: (report: BugReport) => void }) {
-	const [note, setNote] = useState(report.note), [busy, setBusy] = useState(false), [error, setError] = useState('')
-	async function decide(verdict: BugVerdict) {
-		if (busy) return
-		setBusy(true); setError('')
-		// Pressing the verdict that is already set takes it back, unless the note changed: then it saves the note.
-		const next = report.verdict === verdict && note.trim() === report.note ? null : verdict
-		try { onChange((await portalRequest<{ report: BugReport }>(`bugs/reports/${report.userId}/${report.caseNumber}/verdict`, 'POST', { verdict: next, note, revision: report.revision })).report) }
-		catch (cause) { setError(cause instanceof Error ? cause.message : 'No pude guardar eso.') }
-		finally { setBusy(false) }
-	}
-	return <div className="bug-read" data-testid="bug-read">
-		<Complaint text={report.complaint} />
-		<ReportBody report={report} follow />
-		<footer className="bug-verdict">
-			{error && <p className="xp-error" role="alert">{error}</p>}
-			<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={NOTE_MAX} placeholder="Nota (opcional)" aria-label="Nota" />
-			<div className="bug-verdict__buttons">
-				<button data-verdict="repeated" aria-pressed={report.verdict === 'repeated'} disabled={busy} onClick={() => void decide('repeated')}><StatusMark status="repeated" />Lo repetí</button>
-				<button data-verdict="failed" aria-pressed={report.verdict === 'failed'} disabled={busy} onClick={() => void decide('failed')}><StatusMark status="failed" />No pude repetirlo</button>
-			</div>
-		</footer>
-	</div>
 }
