@@ -1,0 +1,84 @@
+/* Votación en el canvas: el grupo decide si un PR pasa a main. Al revelar, un sello cae sobre las barras. */
+.votacion { pointer-events: all; overflow: visible; }
+.votacion__contenido { --verde: #3f9a5a; --verde-claro: #d9f3df; --coral: #e9694f; --coral-claro: #fbe1df;
+	position: relative; box-sizing: border-box; display: flex; flex-direction: column; padding: 30px 34px 28px; transform-origin: 0 0;
+	border: 1px solid #c9c5bc; border-radius: 16px; background: #fffdfa; color: #24231f; font-family: var(--tl-font-sans, sans-serif); user-select: none; }
+
+.votacion__cabeza { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 0; }
+.votacion__etiqueta { box-sizing: border-box; max-width: 100%; height: 32px; padding: 0 12px; border: 1px solid transparent; border-radius: 999px; background: #24231f; color: #fffdfa;
+	font: inherit; font-size: 16px; font-weight: 600; line-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.votacion__titulo { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: inherit;
+	font: inherit; font-size: 56px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; overflow-wrap: anywhere; }
+/* Al revelar, el título cede su lugar al sello. */
+.votacion__contenido[data-estado="revealed"] .votacion__titulo { font-size: 34px; }
+h2.votacion__titulo { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* Lo que edita el maestro se ve igual que lo que ven los alumnos, con una línea punteada para saber que se escribe ahí. */
+.votacion__cabeza input { pointer-events: all; touch-action: manipulation; cursor: text; user-select: text; outline: none; }
+input.votacion__etiqueta { width: 220px; border-style: dashed; border-color: #a8a397; background: #fffdfa; color: #24231f; }
+input.votacion__etiqueta:placeholder-shown { color: #8a877f; }
+input.votacion__titulo { border-bottom: 2px dashed #d4d0c8; }
+.votacion__cabeza input::placeholder { color: #a8a397; font-weight: inherit; }
+.votacion__cabeza input:focus-visible { border-color: #078aa3; }
+
+.votacion__cuerpo { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; min-height: 0; }
+.votacion__espera { margin: 0; color: #6b6861; font-size: 20px; }
+.votacion__contenido button { pointer-events: all; font: inherit; touch-action: manipulation; cursor: pointer; }
+.votacion__contenido button:disabled { opacity: .45; cursor: default; }
+.votacion__contenido button:enabled:active { transform: scale(.97); }
+.votacion__contenido button:focus-visible { outline: 3px solid #078aa3; outline-offset: 2px; }
+.votacion__boton { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 22px; border: 0; border-radius: 12px; background: #24231f; color: #fffdfa; font-size: 19px; font-weight: 600; }
+.votacion__icono { position: absolute; top: 24px; right: 24px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid #d4d0c8; border-radius: 50%; background: #fffdfa; color: #24231f; }
+
+/* Abierta: cuántos votaron, nunca por qué opción. */
+.votacion__conteo { margin: 0; color: #6b6861; font-size: 22px; }
+.votacion__conteo b { display: inline-block; color: #24231f; font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; transform-origin: 50% 70%; }
+.votacion__conteo[data-grande="true"] { font-size: 30px; }
+.votacion__conteo[data-grande="true"] b { font-size: 96px; line-height: .9; letter-spacing: -.03em; }
+.votacion__opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.votacion__opcion { display: flex; align-items: center; justify-content: center; gap: 10px; height: 96px; border: 2px solid currentColor; border-radius: 16px; background: #fffdfa; font-size: 24px; font-weight: 700;
+	transition: background-color 180ms ease, color 180ms ease, opacity 180ms ease, transform 120ms ease; }
+.votacion__opcion[data-opcion="pass"] { color: var(--verde); }
+.votacion__opcion[data-opcion="back"] { color: var(--coral); }
+.votacion__opcion[aria-pressed="true"] { border-color: transparent; color: #fffdfa; }
+.votacion__opcion[data-opcion="pass"][aria-pressed="true"] { background: var(--verde); }
+.votacion__opcion[data-opcion="back"][aria-pressed="true"] { background: var(--coral); }
+.votacion__opcion[data-otra="true"] { opacity: .55; }
+
+/* Revelada: las barras crecen una tras otra y luego cae el sello. */
+.votacion__barras { display: flex; flex-direction: column; gap: 12px; margin-bottom: 2px; }
+.votacion__barra { position: relative; display: flex; align-items: center; justify-content: space-between; height: 60px; padding: 0 20px; overflow: hidden; border-radius: 12px; background: #f1eee7; font-size: 22px; font-weight: 600; }
+.votacion__barra > i { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(var(--parte)); animation: votacion-barra 700ms cubic-bezier(.2, .8, .3, 1) calc(var(--orden) * 140ms + 100ms) backwards; }
+.votacion__barra[data-opcion="pass"] > i { background: var(--verde-claro); }
+.votacion__barra[data-opcion="back"] > i { background: var(--coral-claro); }
+.votacion__barra[data-gana="true"][data-opcion="pass"] > i { background: var(--verde); }
+.votacion__barra[data-gana="true"][data-opcion="back"] > i { background: var(--coral); }
+.votacion__barra[data-gana="true"] { color: #fffdfa; }
+/* El texto de la ganadora se aclara cuando la barra ya pasó por debajo; antes sería blanco sobre el fondo claro. */
+.votacion__barra[data-gana="true"] :is(span, b) { animation: votacion-tinta 200ms ease calc(var(--orden) * 140ms + 420ms) backwards; }
+@keyframes votacion-tinta { from { color: #24231f; } }
+.votacion__barra :is(span, b) { position: relative; }
+.votacion__barra small { font-size: 16px; font-weight: 500; opacity: .8; }
+.votacion__barra b { font-size: 34px; font-variant-numeric: tabular-nums; }
+@keyframes votacion-barra { from { transform: scaleX(0); } }
+
+/* Centrado en el hueco entre el título y las dos barras (2 × 60 + 12 px). */
+.votacion__sello { position: absolute; left: 50%; top: calc((100% - 132px - 72px) / 2); translate: -50% 0; padding: 6px 18px 4px; border: 6px solid currentColor; border-radius: 14px; background: #fffdfae6;
+	font-size: 50px; font-weight: 800; line-height: 1; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; rotate: -6deg; pointer-events: none;
+	box-shadow: inset 0 0 0 3px #fffdfa, inset 0 0 0 5px currentColor; animation: votacion-sello 460ms cubic-bezier(.3, 1.4, .5, 1) 800ms backwards; }
+.votacion__sello[data-sello="pass"] { color: var(--verde); }
+.votacion__sello[data-sello="back"] { color: var(--coral); }
+.votacion__sello[data-sello="tie"] { color: #c9822b; background: #fff4d6e6; }
+@keyframes votacion-sello { from { opacity: 0; transform: scale(2.4); } 60% { opacity: 1; } }
+/* El golpe del sello sacude la tarjeta un instante. */
+.votacion__contenido[data-estado="revealed"] { animation: votacion-golpe 220ms ease-out 1080ms; }
+@keyframes votacion-golpe { 0%, 100% { translate: 0 0; } 30% { translate: 0 4px; } 65% { translate: 0 -1px; } }
+
+@media (hover: hover) and (pointer: fine) {
+	.votacion__boton:enabled:hover { background: #3a3832; }
+	.votacion__icono:hover { background: #f5f3ee; }
+	.votacion__opcion[aria-pressed="false"]:enabled:hover { background: #f5f3ee; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.votacion__barra > i, .votacion__barra[data-gana] :is(span, b), .votacion__sello, .votacion__contenido[data-estado="revealed"] { animation: none; }
+	.votacion__opcion { transition: none; }
+}

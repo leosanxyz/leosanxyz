@@ -248,7 +248,8 @@ export function CanvasSkeleton({ hold }: { hold?: Promise<unknown> }) {
 				</div>
 				{portal && <nav className="canvas-actions">
 					{teacher && !personal && ['Gachapon', 'Pregunta', 'Buzón', 'Parejas'].map((name) => <button key={name} className="header-question">{name}</button>)}
-					{teacher && !personal && <button className="header-question header-timer"><Icon name="timer" size={20} /><span>Temporizador</span></button>}
+					{teacher && !personal && <button className="header-question header-compact"><Icon name="timer" size={20} /><span>Temporizador</span></button>}
+					{teacher && !personal && <button className="header-question header-compact"><Icon name="vote" size={20} /><span>Votación</span></button>}
 					{teacher && <>
 						<button className="header-resources">Recursos</button>
 						<button className="header-emojis" skullet-block=""><Icon name="smile" size={20} /></button>

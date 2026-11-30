@@ -22,6 +22,7 @@ Rutas relativas a `apps/xp-canvas/`.
 | Buzón | `client/mailbox/`, `shared/mailboxShape.ts` |
 | Parejas | `client/parejas/`, `shared/parejasShape.ts` |
 | Temporizador | `client/temporizador/`, `shared/temporizadorShape.ts` |
+| Votación | `client/votacion/`, `shared/votacionShape.ts`, `worker/votacion.ts` |
 | Capítulos de OBS y canción | `client/obs/`, `worker/obs.ts`, `worker/ObsRelay.ts`, `shared/obs.ts` |
 | Canvases personales, MCP y OAuth | `worker/mcp.ts`, `worker/oauth.ts`, `worker/flowchart.ts`, `client/portal/Authorize.tsx`, `client/portal/StudentCanvases.tsx` |
 | Imágenes, sonidos y fuentes | `design/` |

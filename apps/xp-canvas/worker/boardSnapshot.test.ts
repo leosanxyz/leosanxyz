@@ -48,6 +48,18 @@ describe('canvas imports', () => {
 		}
 	})
 
+	it('copies a vote back to ready, without counts and in a new round', () => {
+		const props = { w: 640, h: 400, title: '¿Pasa a main?', label: 'PR #4 · Miguel', status: 'revealed' as const, round: 'r1', votes: 5, pass: 3, back: 2 }
+		const vote = canvasSchema.types.shape.create({ id: 'shape:voto' as never, type: 'votacion', parentId: page.id, index: 'a1' as never, x: 0, y: 0, rotation: 0, isLocked: false, opacity: 1, meta: {}, props })
+		const copy = emptyMailboxes(validateBoardSnapshot({ ...snapshot, documents: [...snapshot.documents, { state: vote, lastChangedClock: 1 }] }))
+		const copied = copy.documents.find((record) => record.state.id === vote.id)?.state as TLRecord | undefined
+		expect(copied?.typeName === 'shape' && copied.type === 'votacion' && copied.props).toMatchObject({ title: props.title, label: props.label, status: 'idle', votes: 0, pass: 0, back: 0 })
+		expect(copied?.typeName === 'shape' && copied.type === 'votacion' && copied.props.round).not.toBe('r1')
+		for (const wrong of [{ status: 'closed' }, { votes: -1 }, { round: '' }, { title: 'x'.repeat(61) }]) {
+			expect(() => validateBoardSnapshot({ ...snapshot, documents: [...snapshot.documents, { state: { ...vote, props: { ...props, ...wrong } }, lastChangedClock: 1 }] })).toThrow()
+		}
+	})
+
 	it('copies a mailbox closed and empty, and rejects impossible counts', () => {
 		const props = { w: 440, h: 560, prompt: '¿Qué notaste?', open: true, round: 3, count: 12, drawn: 4, letter: 'La sombra del pez', letterId: 'carta-1' }
 		const mailbox = canvasSchema.types.shape.create({ id: 'shape:buzon' as never, type: 'mailbox', parentId: page.id, index: 'a1' as never, x: 0, y: 0, rotation: 0, isLocked: false, opacity: 1, meta: {}, props })

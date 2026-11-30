@@ -26,6 +26,7 @@ import { readFlowcharts, readNotes, writeFlowchart, writeNote, type Flowchart, t
 import { renderFlowchartSvg } from './flowchartSvg'
 import { LETTERS_PER_ROUND, LETTERS_PER_STUDENT, type MailboxCommand, type MailboxReply } from '../shared/mailboxShape'
 import { handleCapsule, myCapsuleBets } from './capsule'
+import { handleVotacion, myVotes } from './votacion'
 
 interface SocketAttachment {
 	sessionId: string
@@ -154,7 +155,7 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 		this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS question_permissions (user_id TEXT PRIMARY KEY)')
 		const ids = this.ctx.storage.sql.exec<{ user_id: string }>('SELECT user_id FROM question_permissions').toArray().map((row) => row.user_id)
 		if (user.role === 'teacher') return { type: 'question-permissions', allowedUserIds: ids }
-		return { type: 'question-permissions', allowedUserIds: ids.filter((id) => id === user.id || this.questionPeers().some((peer) => peer.user.id === id)), bets: myCapsuleBets(this.ctx.storage.sql, user.id) }
+		return { type: 'question-permissions', allowedUserIds: ids.filter((id) => id === user.id || this.questionPeers().some((peer) => peer.user.id === id)), bets: myCapsuleBets(this.ctx.storage.sql, user.id), votes: myVotes(this.ctx.storage.sql, user.id) }
 	}
 
 	private broadcastQuestionPermissions() {
@@ -177,6 +178,8 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 		if (command.action === 'gachapon') return this.spinGachapon(roomId, user, command)
 		if (command.action === 'letter') return this.postLetter(user, command)
 		if (command.action === 'mailbox-draw') return this.drawLetter(user, command)
+		// Votar no pide permiso de cursor: como el buzón, cualquier alumno del canvas de clase puede.
+		if (command.action === 'vote' || command.action === 'vote-reveal') return handleVotacion(this.ctx.storage.sql, (fn) => room.storage.transaction((store) => fn(store) as never).result, user, command)
 		if (command.action === 'capsule-bet' || command.action === 'capsule-draw' || command.action === 'capsule-bonus' || command.action === 'capsule-resolve' || command.action === 'capsule-list') {
 			this.ensurePointOutbox()
 			const result = await handleCapsule({

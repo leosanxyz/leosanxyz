@@ -67,6 +67,9 @@ import { ParejasContext } from '../parejas/ParejasContext'
 import { ParejasDialog } from '../parejas/ParejasDialog'
 import type { ParejasShape } from '../../shared/parejasShape'
 import { insertTemporizador } from '../temporizador/TemporizadorShapeUtil'
+import { insertVotacion, installVotacionGuard } from '../votacion/VotacionShapeUtil'
+import { VotacionContext } from '../votacion/VotacionContext'
+import type { VotacionReply, VotacionShape, VoteChoice } from '../../shared/votacionShape'
 import { ObsContext, useObs } from '../obs/useObs'
 import { ObsChapters, ObsLiveBorder, SongCard } from '../obs/ObsChapters'
 
@@ -271,6 +274,10 @@ function CanvasRoom({
 		if (!editor || !isEditor) return
 		return restoreVideoPosters(editor)
 	}, [editor, isEditor])
+	useEffect(() => {
+		if (!editor || !isEditor) return
+		return installVotacionGuard(editor)
+	}, [editor, isEditor])
 
 	useEffect(() => {
 		if (!editor || !isEditor || !quickShape) return
@@ -316,6 +323,17 @@ function CanvasRoom({
 	const bonusBet = useCallback((shape: CapsuleShape, betId: string) => capsuleCommand({ action: 'capsule-bonus', shapeId: shape.id, betId }), [capsuleCommand])
 	const resolveCapsule = useCallback((shape: CapsuleShape, winner: number) => capsuleCommand({ action: 'capsule-resolve', shapeId: shape.id, winner }), [capsuleCommand])
 	const closeBet = useCallback(() => setBetFor(null), [])
+	const { setVote } = questions
+	const castVote = useCallback(async (shape: VotacionShape, choice: VoteChoice) => {
+		try {
+			const reply = await boardRequest<VotacionReply>(`boards/${roomId}/interactions`, 'POST', { action: 'vote', shapeId: shape.id, round: shape.props.round, choice })
+			if (reply.type === 'vote') setVote(reply.vote)
+		} catch (cause) { setNotice(cause instanceof Error ? cause.message : 'No pude guardar tu voto.') }
+	}, [roomId, setVote])
+	const revealVote = useCallback(async (shape: VotacionShape) => {
+		try { await boardRequest<VotacionReply>(`boards/${roomId}/interactions`, 'POST', { action: 'vote-reveal', shapeId: shape.id }) }
+		catch (cause) { setNotice(cause instanceof Error ? cause.message : 'No pude revelar la votación.') }
+	}, [roomId])
 	const closeBets = useCallback(() => setBetsOf(null), [])
 
 	function followLeo() {
@@ -370,6 +388,7 @@ function CanvasRoom({
 		<MailboxContext.Provider value={{ isTeacher: isEditor, enabled: mode === 'portal' && syncConnected, authors: letterAuthors, sent: sentLetters, write: setLetterFor, draw: drawLetter, edit: setMailboxDialog }}>
 		<CapsuleContext.Provider value={{ isTeacher: isEditor, enabled: mode === 'portal' && syncConnected, mine: questions.capsuleBets, bet: setBetFor, draw: drawBet, bonus: bonusBet, resolve: resolveCapsule, list: setBetsOf, edit: setCapsuleDialog }}>
 		<ParejasContext.Provider value={{ isTeacher: isEditor, edit: setParejasDialog }}>
+		<VotacionContext.Provider value={{ isTeacher: isEditor, enabled: mode === 'portal' && syncConnected, mine: questions.votes, vote: castVote, reveal: revealVote }}>
 		<ObsContext.Provider value={mode === 'portal' ? obs : null}>
 		<div className="canvas-room" data-stage-reveal={stageReveal}>
 			<header className="canvas-header">
@@ -382,7 +401,8 @@ function CanvasRoom({
 					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question" disabled={!editor} onClick={() => setMailboxDialog('new')}>Buzón</button>}
 					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question" disabled={!editor} onClick={() => setCapsuleDialog('new')}>Cápsula</button>}
 					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question" disabled={!editor} onClick={() => setParejasDialog('new')}>Parejas</button>}
-					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question header-timer" aria-label="Temporizador" title="Temporizador" disabled={!editor} onClick={() => editor && insertTemporizador(editor)}><Icon name="timer" size={20} /><span>Temporizador</span></button>}
+					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question header-compact" aria-label="Temporizador" title="Temporizador" disabled={!editor} onClick={() => editor && insertTemporizador(editor)}><Icon name="timer" size={20} /><span>Temporizador</span></button>}
+					{isEditor && mode === 'portal' && !board.ownerId && <button type="button" className="header-question header-compact" aria-label="Votación" title="Votación" disabled={!editor} onClick={() => editor && insertVotacion(editor)}><Icon name="vote" size={20} /><span>Votación</span></button>}
 					{isEditor && <><button type="button" className="header-resources" aria-expanded={showResources} disabled={!editor} onClick={toggleResources}>Recursos</button><button type="button" className="header-emojis" aria-expanded={showEmojis} disabled={!editor} onClick={toggleEmojis} aria-label="Emojis"><Icon name="smile" size={20} /></button></>}
 					{isEditor && (
 						<>
@@ -500,6 +520,7 @@ function CanvasRoom({
 			}}><label>Nombre<input value={rename} onChange={(event) => setRename(event.target.value)} autoFocus maxLength={120} onFocus={(event) => event.target.select()} /></label><div className="xp-dialog-actions"><button type="button" onClick={() => setRename(null)} disabled={renaming}>Cancelar</button><button className="xp-primary" disabled={renaming || !rename.trim()}>Guardar</button></div></form></Modal>}
 		</div>
 		</ObsContext.Provider>
+		</VotacionContext.Provider>
 		</ParejasContext.Provider>
 		</CapsuleContext.Provider>
 		</MailboxContext.Provider>
