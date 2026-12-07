@@ -127,7 +127,7 @@ export async function downloadExamPdf(exam: ExamRecord) {
 				write(`Ajusté o quité: ${round.adjusted}`, 10.5, { indent: 12, gap: 10 })
 			})
 		} else {
-			section('Línea de Cuidado', exam.entrega.careLine)
+			section('Pasada de cuidado', exam.entrega.careLine)
 			section('Pull Request en GitHub', exam.entrega.prUrl)
 		}
 		mediaSection('Después', exam.entrega.after)

@@ -160,13 +160,13 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 							</label>
 							<label><span>Jugué y vi</span>
 								<input value={round.saw} maxLength={LINE_MAX} autoComplete="off"
-									placeholder="Qué pasó al probarlo"
+									placeholder="Qué notaste al probar el cambio"
 									onChange={(event) => updateRound(index, 'saw', event.target.value)}
 									aria-invalid={problem('rounds')?.index === index && !round.saw.trim() || undefined} />
 							</label>
 							<label><span>Ajusté o quité</span>
 								<input value={round.adjusted} maxLength={LINE_MAX} autoComplete="off"
-									placeholder="Qué cambiaste después"
+									placeholder="Qué cambiaste o quitaste después"
 									onChange={(event) => updateRound(index, 'adjusted', event.target.value)}
 									aria-invalid={problem('rounds')?.index === index && !round.adjusted.trim() || undefined} />
 							</label>
@@ -181,9 +181,9 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 				}}><Icon name="plus" size={18} />Agregar ronda</button>}
 			</fieldset>
 		</> : <>
-			<label>Tu línea de Cuidado
+			<label>Qué mejoraste o quitaste en tu pasada de cuidado
 				<textarea id="exam-careLine" value={pa.careLine} maxLength={TEXT_MAX}
-					placeholder="Qué dejaste mejor o qué quitaste porque sobraba"
+					placeholder="Una cosa que dejaste mejor al probar en Unity, o algo que quitaste porque sobraba"
 					onChange={(event) => set({ careLine: event.target.value })} {...invalid('careLine')} />
 				{complaint('careLine')}
 			</label>
@@ -192,7 +192,7 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 		<MediaUploader
 			id="exam-after"
 			slot="after"
-			label="Tu después"
+			label={isRp ? 'Tu después (captura o clip con la mejora)' : 'Tu después (captura o clip funcionando)'}
 			files={draft.after}
 			onChange={(after) => set({ after })}
 			onBusyChange={setUploadingAfter}

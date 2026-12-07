@@ -110,7 +110,7 @@ function OwnExam({ state, onUpdated }: { state: ExamStudentState; onUpdated: (ex
 						</button>
 						<button type="button" className="exam-track-card" onClick={() => setChosenTrack('pa')}>
 							<strong>{TRACK_LABELS.pa.full}</strong>
-							<span>Ticket de Linear, 3 opciones, línea de Cuidado, PR en GitHub, Antes y Después.</span>
+							<span>Ticket de Linear, 3 opciones, pasada de cuidado, PR en GitHub, Antes y Después.</span>
 						</button>
 					</div>
 				</section>

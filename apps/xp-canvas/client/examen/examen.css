@@ -41,7 +41,7 @@
 .exam-form small { display: block; margin-top: 2px; color: var(--xp-text-2); font-size: 14px; font-weight: 400; }
 .exam-form legend { margin-bottom: 6px; }
 .exam-form input, .exam-form textarea { font-weight: 400; }
-.exam-form textarea { min-height: 96px; field-sizing: content; line-height: 1.5; }
+.xp-form.exam-form textarea { min-height: 96px; field-sizing: content; line-height: 1.5; resize: none; }
 .exam-form [aria-invalid='true'] { border-color: #be123c; }
 .exam-form .xp-error { margin: 0; font-weight: 400; }
 

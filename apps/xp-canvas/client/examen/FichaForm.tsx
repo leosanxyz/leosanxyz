@@ -113,6 +113,7 @@ export function FichaForm({ track, onSealed, preview = false, onPreviewNext }: {
 			</fieldset>
 			<label>El momento que voy a mejorar
 				<input id="exam-moment" value={rp.moment} maxLength={LINE_MAX} autoComplete="off"
+					placeholder="Un momento que ya existe en tu juego (sin mecánica nueva)"
 					onChange={(event) => set({ moment: event.target.value })} {...invalid('moment')} />
 				{complaint('moment')}
 			</label>
@@ -126,7 +127,7 @@ export function FichaForm({ track, onSealed, preview = false, onPreviewNext }: {
 		</>}
 
 		<fieldset>
-			<legend>{isRp ? '3 ideas distintas' : '3 formas distintas de resolver «Tu decisión»'}</legend>
+			<legend>{isRp ? '3 ideas distintas para mejorarlo' : '3 formas distintas de resolver tu ticket'}</legend>
 			<ol className="exam-numbered">
 				{draft.ideas.map((value, index) => <li key={IDEA_LETTERS[index]}>
 					<b>{IDEA_LETTERS[index]}</b>
@@ -143,12 +144,13 @@ export function FichaForm({ track, onSealed, preview = false, onPreviewNext }: {
 
 		<label>Cuál elijo y por qué
 			<textarea id="exam-choiceReason" value={draft.choiceReason} maxLength={TEXT_MAX}
+				placeholder={isRp ? 'Cuál idea elegiste y por qué mejora la experiencia al jugar' : 'Cuál opción elegiste y por qué es mejor para quien juega'}
 				onChange={(event) => set({ choiceReason: event.target.value })} {...invalid('choiceReason')} />
 			{complaint('choiceReason')}
 		</label>
 
 		<fieldset>
-			<legend>{isRp ? '2 señales de que quedó mejor' : '2 señales concretas de que quedó bien hecho'}</legend>
+			<legend>{isRp ? '2 señales de que quedó mejor al jugar' : '2 señales de que quedó bien hecho'}</legend>
 			<ol className="exam-numbered">
 				{draft.signals.map((value, index) => <li key={index}>
 					<b>{index + 1}</b>
@@ -165,6 +167,7 @@ export function FichaForm({ track, onSealed, preview = false, onPreviewNext }: {
 
 		<label>{isRp ? 'Qué NO voy a tocar' : 'Qué queda fuera de alcance'}
 			<input id="exam-outOfScope" value={draft.outOfScope} maxLength={LINE_MAX} autoComplete="off"
+				placeholder={isRp ? 'Qué partes de tu juego vas a dejar intactas' : 'Qué NO vas a tocar para no romper otra cosa'}
 				onChange={(event) => set({ outOfScope: event.target.value })} {...invalid('outOfScope')} />
 			{complaint('outOfScope')}
 		</label>
@@ -172,7 +175,7 @@ export function FichaForm({ track, onSealed, preview = false, onPreviewNext }: {
 		<MediaUploader
 			id="exam-before"
 			slot="before"
-			label="Tu antes"
+			label={isRp ? 'Tu antes (captura o clip antes de cambiar nada)' : 'Tu antes (captura o clip del problema)'}
 			files={draft.before}
 			onChange={(before) => set({ before })}
 			onBusyChange={setUploading}

@@ -212,7 +212,7 @@ export function ExamReadView({ exam, blind = false, projector = false, showAgent
 					</div>
 				</section> : <>
 					<section>
-						<h3>Línea de Cuidado</h3>
+						<h3>Pasada de cuidado</h3>
 						<p>{exam.entrega.careLine}</p>
 					</section>
 					<section>
