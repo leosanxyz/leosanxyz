@@ -43,6 +43,7 @@ Las rutas públicas son `/`, `/arte`, `/escritura` y `/software`; `/test-screens
 | `/perfil` | Cuenta, contraseña y pase |
 | `/tienda` | Tienda de cartas y cosméticos del alumno; el profesor la ve sin comprar |
 | `/bugs` | Reporte de bug del juego de cada alumno, con PDF; la lista del grupo y la lectura en grande para el profesor |
+| `/examen` | Examen final en dos pasos (ficha sellada sin IA + entrega con IA), con PDF; vista Recibidos y modo ciego para el profesor |
 | `/mi-pase` | Acceso anterior al editor del pase |
 | `/bienvenida` | Repetición de la bienvenida del alumno |
 | `/bienvenida/demo`, `/bienvenida/revision` | Herramientas de desarrollo, excluidas del build de producción |
@@ -189,6 +190,12 @@ Usa las tablas de `0011_bug_reports.sql`, sin migración nueva. El reporte de ca
 `PUT /api/portal/bugs/report` guarda el reporte del alumno de la sesión; el profesor recibe 404. Cliente y servidor usan la misma función, `reportProblems`, para decidir qué falta. Guardar otra vez lo reemplaza y sube la revisión. El guardado y la limpieza de archivos van en una misma transacción de D1 (`batch`): el reporte entra solo si todos sus archivos siguen ahí y después se borran las filas que el reporte guardado no muestra, así que dos guardados cruzados no dejan un reporte apuntando a una captura borrada.
 
 `GET …/reports/<alumno>` y `GET …/files/<id>` responden al dueño y al profesor. A cualquier otro alumno le responden 404, igual que si no existieran. Las subidas (`POST …/files`) van de la solicitud al bucket sin pasar enteras por memoria y después se leen sus primeros bytes para comprobar que el archivo es lo que dice: PNG, JPG, WebP o GIF de hasta 10 MB, y MP4 o WebM de hasta 50 MB. Un reporte lleva hasta 6 capturas y 2 videos, y cada cuenta admite 12 archivos pendientes. Quitar una captura del formulario llama a `DELETE …/files/<id>`, que la borra salvo que el reporte guardado todavía la muestre; al guardar el reporte se borran las que no quedaron en él. Las descargas admiten rangos y usan `private, no-store`.
+
+## Examen final
+
+`/examen` reutiliza las tablas de `0011_bug_reports.sql` sin migración nueva bajo `case_number = 2` (`EXAM_CASE`), aislado de `/bugs` (`case_number = 1`) y con claves propias en R2 (`examen/<id>`). El profesor lee todos los estados en Recibidos, revisa cada entrega con modo ciego (solo Antes y Después lado a lado) o completa con PDF, y abre vistas previas (`/examen/vista/rp` y `/examen/vista/pa`) sin escribir nunca en `bug_reports` para caso 2.
+
+`GET /api/portal/examen` detecta la pista (`rp` o `pa`) por el nombre del grupo del alumno; sin coincidencia, el alumno la elige antes de sellar. `PUT /api/portal/examen/ficha` guarda el Paso 1 con `fichaSealedAt` fijado por el servidor mediante `INSERT OR IGNORE` (inmutable: un segundo intento devuelve 409). `PUT /api/portal/examen/entrega` exige Paso 1 sellado (409 si falta), conserva el Paso 1 intacto, valida capturas/clips (`firstPrompt` solo imagen; `before`/`after` imagen o video MP4, WebM o MOV; hasta 20 archivos pendientes por alumno) y limpia archivos huérfanos en la misma transacción D1.
 
 ## Cuentas y secretos
 

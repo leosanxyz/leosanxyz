@@ -311,6 +311,6 @@ export function PanelSkeleton() {
 export function RouteSkeleton() {
 	const path = usePathname()
 	if (path.startsWith('/board/')) return <CanvasSkeleton />
-	if (['/', '/perfil', '/mi-pase', '/tienda', '/alumnos', '/bugs'].includes(path)) return <LibrarySkeleton page={path === '/' ? 'cards' : path === '/tienda' ? 'shop' : 'panel'} />
+	if (['/', '/perfil', '/mi-pase', '/tienda', '/alumnos', '/bugs', '/examen'].includes(path) || path.startsWith('/examen/')) return <LibrarySkeleton page={path === '/' ? 'cards' : path === '/tienda' ? 'shop' : 'panel'} />
 	return null
 }

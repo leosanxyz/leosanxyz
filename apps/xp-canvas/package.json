@@ -15,6 +15,7 @@
 		"smoke:mcp": "node scripts/mcp-smoke.mjs",
 		"smoke:obs": "node scripts/obs-smoke.mjs",
 		"smoke:bugs": "node scripts/bugs-smoke.mjs",
+		"smoke:examen": "node scripts/examen-smoke.mjs",
 		"build": "tsc && vite build",
 		"smoke": "node scripts/smoke.mjs",
 		"smoke:resources": "node scripts/resources-smoke.mjs",

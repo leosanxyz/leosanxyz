@@ -18,6 +18,7 @@ Rutas relativas a `apps/xp-canvas/`.
 | Tienda | `client/shop/`, `worker/shop.ts`, `shared/shop.ts` |
 | Cosméticos: placas, marcos y su catálogo | `client/cosmetics/`, `shared/cosmetics.ts`, `worker/cosmetics.ts` |
 | Reporte de bug y su PDF | `client/bugs/`, `worker/bugs.ts`, `shared/bugs.ts` |
+| Examen final y su PDF | `client/examen/`, `worker/examen.ts`, `shared/examen.ts` |
 | Demo de Esquiva | `client/esquiva/` |
 | Buzón | `client/mailbox/`, `shared/mailboxShape.ts` |
 | Parejas | `client/parejas/`, `shared/parejasShape.ts` |
