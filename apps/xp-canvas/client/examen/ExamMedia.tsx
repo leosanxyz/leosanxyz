@@ -34,7 +34,7 @@ export interface MediaUploaderProps {
 	id: string
 	slot: ExamFileSlot
 	label: string
-	hint: string
+	hint?: string
 	files: ExamFile[]
 	onChange: (next: ExamFile[]) => void
 	onBusyChange?: (busy: boolean) => void
@@ -87,7 +87,7 @@ export function MediaUploader({ id, slot, label, hint, files, onChange, onBusyCh
 		const pasted = [...event.clipboardData.files]
 		if (pasted.length) { event.preventDefault(); event.stopPropagation(); void addFiles(pasted) }
 	}}>
-		<legend>{label}<small>{hint}</small></legend>
+		<legend>{label}{hint && <small>{hint}</small>}</legend>
 		<div className="exam-drop" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void addFiles([...event.dataTransfer.files]) }}>
 			{files.map((file, index) => <figure key={file.id} data-kind={file.kind}>
 				{file.kind === 'image' ? <img src={examFileUrl(file)} alt={`${label} ${index + 1}`} /> : <video src={examFileUrl(file)} preload="metadata" muted />}
@@ -103,8 +103,8 @@ export function MediaUploader({ id, slot, label, hint, files, onChange, onBusyCh
 			<input ref={picker} type="file" hidden multiple accept={accept} onChange={(event) => { void addFiles([...event.target.files ?? []]); event.target.value = '' }} />
 		</div>
 		<p className="exam-limits">{imagesOnly
-			? `De 1 a ${max} capturas (PNG, JPG, WebP o GIF) de hasta ${megabytes(EXAM_IMAGE_BYTES)} MB. Puedes pegarlas aquí con Ctrl+V.`
-			: `De 1 a ${max} archivos: captura (PNG, JPG, WebP o GIF, hasta ${megabytes(EXAM_IMAGE_BYTES)} MB) o clip corto (MP4, WebM o MOV, hasta ${megabytes(EXAM_VIDEO_BYTES)} MB).`}</p>
+			? `1 o ${max} capturas (hasta ${megabytes(EXAM_IMAGE_BYTES)} MB) · puedes pegar con Ctrl+V.`
+			: `1 o ${max} capturas (hasta ${megabytes(EXAM_IMAGE_BYTES)} MB) o clip corto (hasta ${megabytes(EXAM_VIDEO_BYTES)} MB).`}</p>
 		{fileError && <p className="xp-error" role="alert">{fileError}</p>}
 		{errorMessage && <p className="xp-error" id={errorId}>{errorMessage}</p>}
 	</fieldset>

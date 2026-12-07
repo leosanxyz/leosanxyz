@@ -44,13 +44,14 @@ function fromInitial(track: ExamTrack, initial: ExamEntrega | null): ExamEntrega
 	return { firstPrompt: pa.firstPrompt, careLine: pa.careLine, after: pa.after, prUrl: pa.prUrl }
 }
 
-export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, preview = false }: {
+export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, preview = false, onPreviewBack }: {
 	track: ExamTrack
 	initial: ExamEntrega | null
 	paFicha?: PaFicha
 	onSaved?: (exam: ExamRecord) => void
 	onCancel?: () => void
 	preview?: boolean
+	onPreviewBack?: () => void
 }) {
 	const { user } = usePortal()
 	const storageKey = `xp-examen:entrega:${user?.id ?? 'anon'}:${track}`
@@ -61,6 +62,7 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 	const [uploadingAfter, setUploadingAfter] = useState(false)
 	const [error, setError] = useState('')
 	const [copyNotice, setCopyNotice] = useState('')
+	const [previewSaved, setPreviewSaved] = useState(false)
 	const actionsRef = useRef<HTMLDivElement>(null)
 
 	useEffect(() => {
@@ -90,7 +92,8 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 
 	async function submit(event: FormEvent) {
 		event.preventDefault()
-		if (busy || preview || !onSaved) return
+		if (preview) { setPreviewSaved(true); return }
+		if (busy || !onSaved) return
 		setChecked(true)
 		setError('')
 		const missing = entregaProblems(track, draft)
@@ -130,7 +133,6 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 			id="exam-firstPrompt"
 			slot="firstPrompt"
 			label={isRp ? 'Captura de tu primer mensaje a Codex' : 'Captura de tu primer mensaje a tu agente'}
-			hint="Sube 1 o 2 capturas de pantalla de cómo arrancaste la conversación."
 			files={draft.firstPrompt}
 			onChange={(firstPrompt) => set({ firstPrompt })}
 			onBusyChange={setUploadingPrompt}
@@ -141,7 +143,7 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 
 		{isRp ? <>
 			<fieldset>
-				<legend>Tu bitácora de rondas<small>Completa al menos una ronda. Puedes dejar las sobrantes vacías o agregar más.</small></legend>
+				<legend>Tu bitácora de rondas<small>Mínimo 1 ronda</small></legend>
 				<ol className="exam-rounds">
 					{rp.rounds.map((round, index) => <li key={index} className="exam-round" data-invalid={problem('rounds')?.index === index || undefined}>
 						<div className="exam-round__head">
@@ -179,8 +181,9 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 				}}><Icon name="plus" size={18} />Agregar ronda</button>}
 			</fieldset>
 		</> : <>
-			<label>Tu línea de Cuidado<small>Qué dejaste mejor de lo que pedía el ticket, o qué quitaste porque sobraba.</small>
+			<label>Tu línea de Cuidado
 				<textarea id="exam-careLine" value={pa.careLine} maxLength={TEXT_MAX}
+					placeholder="Qué dejaste mejor o qué quitaste porque sobraba"
 					onChange={(event) => set({ careLine: event.target.value })} {...invalid('careLine')} />
 				{complaint('careLine')}
 			</label>
@@ -190,7 +193,6 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 			id="exam-after"
 			slot="after"
 			label="Tu después"
-			hint={isRp ? 'Sube 1 o 2 capturas o un clip corto por el mismo recorrido.' : 'Sube 1 o 2 capturas o un clip corto en Unity con el cambio funcionando.'}
 			files={draft.after}
 			onChange={(after) => set({ after })}
 			onBusyChange={setUploadingAfter}
@@ -225,9 +227,11 @@ export function EntregaForm({ track, initial, paFicha, onSaved, onCancel, previe
 		</div>}
 		{error && <p className="xp-error" role="alert">{error}</p>}
 
-		{!preview && <div className="exam-actions" ref={actionsRef}>
-			{onCancel && <button type="button" className="portal-button" disabled={busy} onClick={() => { forget(); onCancel() }}>Cancelar</button>}
+		{previewSaved && <p className="exam-copy-note" role="status">Solo vista previa (sin guardar).</p>}
+		<div className="exam-actions" ref={actionsRef}>
+			{preview && onPreviewBack && <button type="button" className="portal-button" onClick={onPreviewBack}>Volver al Paso 1</button>}
+			{!preview && onCancel && <button type="button" className="portal-button" disabled={busy} onClick={() => { forget(); onCancel() }}>Cancelar</button>}
 			<button className="xp-primary" disabled={busy}>{busy ? 'Guardando…' : initial ? 'Guardar cambios' : 'Guardar entrega'}</button>
-		</div>}
+		</div>
 	</form>
 }

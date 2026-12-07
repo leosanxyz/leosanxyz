@@ -16,7 +16,10 @@ import './examen.css'
 
 const REFRESH_MS = 10_000
 const GROUP_KEY = 'xp-examen-group'
-const toTop = () => document.querySelector('.board-main')?.scrollTo(0, 0)
+const toTop = () => {
+	document.querySelector('.board-main')?.scrollTo(0, 0)
+	requestAnimationFrame(() => document.querySelector('.board-main')?.scrollTo(0, 0))
+}
 const fileCountLabel = (count: number) => count === 1 ? '1 archivo' : `${count} archivos`
 
 function Shell({ children, title = 'Examen final', actions, onBack }: { children: ReactNode; title?: ReactNode; actions?: ReactNode; onBack: () => void }) {
@@ -62,7 +65,7 @@ export default function Examen({ path }: { path: string }) {
 
 	if (!state) return <Shell onBack={() => navigate('/')}>{error && <p className="xp-error" role="alert">{error}</p>}</Shell>
 	if (state.role === 'student') return <OwnExam state={state} onUpdated={(exam) => { setState({ ...state, exam }); toTop() }} />
-	if (previewMatch) return <PreviewExam track={previewMatch[1] as ExamTrack} />
+	if (previewMatch) return <PreviewExam key={previewMatch[1]} track={previewMatch[1] as ExamTrack} />
 	if (studentMatch) return <StudentExam key={studentMatch[1]} userId={studentMatch[1]} />
 	return <TeacherList state={state} />
 }
@@ -73,14 +76,14 @@ function StepRail({ step, sealedAt, deliveredAt }: { step: 1 | 2 | 'done'; seale
 			<span className="exam-steps__num">{step === 1 ? '1' : <Icon name="lock" size={14} />}</span>
 			<div>
 				<strong>Paso 1 · Ficha previa (sin IA)</strong>
-				<small>{sealedAt ? `Sellada a las ${formatHour(sealedAt)}` : 'Llena y sella antes de abrir IA'}</small>
+				{sealedAt && <small>Sellada a las {formatHour(sealedAt)}</small>}
 			</div>
 		</li>
 		<li data-state={step === 1 ? 'locked' : step === 2 ? 'active' : 'done'}>
 			<span className="exam-steps__num">{step === 'done' ? <Icon name="check" size={14} /> : '2'}</span>
 			<div>
 				<strong>Paso 2 · Trabajo con IA y cierre</strong>
-				<small>{deliveredAt ? `Guardada a las ${formatHour(deliveredAt)}` : step === 1 ? 'Se desbloquea al sellar el Paso 1' : 'Editable hasta que termine la clase'}</small>
+				{deliveredAt && <small>Guardada a las {formatHour(deliveredAt)}</small>}
 			</div>
 		</li>
 	</ol>
@@ -198,14 +201,13 @@ function PreviewExam({ track }: { track: ExamTrack }) {
 		</button>
 	</>}>
 		<div className="exam-page">
-			<div className="exam-preview-bar" role="status">
-				<span>Vista previa para clase · nada se guarda en el servidor.</span>
-				<div className="exam-preview-tabs" role="tablist" aria-label="Paso en vista previa">
-					<button type="button" role="tab" aria-selected={step === 1} className="portal-button" onClick={() => setStep(1)}>Paso 1 · Ficha previa</button>
-					<button type="button" role="tab" aria-selected={step === 2} className="portal-button" onClick={() => setStep(2)}>Paso 2 · Entrega</button>
-				</div>
+			<div className="exam-preview-tabs" role="tablist" aria-label="Paso en vista previa">
+				<button type="button" role="tab" aria-selected={step === 1} className="portal-button" onClick={() => setStep(1)}>Paso 1 · Ficha previa</button>
+				<button type="button" role="tab" aria-selected={step === 2} className="portal-button" onClick={() => setStep(2)}>Paso 2 · Entrega</button>
 			</div>
-			{step === 1 ? <FichaForm key={`prev-1-${track}`} track={track} preview /> : <EntregaForm key={`prev-2-${track}`} track={track} initial={null} preview />}
+			{step === 1
+				? <FichaForm key={`prev-1-${track}`} track={track} preview onPreviewNext={() => { setStep(2); toTop() }} />
+				: <EntregaForm key={`prev-2-${track}`} track={track} initial={null} preview onPreviewBack={() => { setStep(1); toTop() }} />}
 		</div>
 	</Shell>
 }

@@ -335,13 +335,19 @@ try {
 	// Teacher preview routes /examen/vista/rp and /examen/vista/pa
 	await desk.goto('/examen/vista/rp')
 	await desk.locator('#exam-moment').waitFor()
-	assert.equal(await desk.getByRole('button', { name: 'Sellar ficha y abrir Paso 2' }).count(), 0)
 	await shot(desk, '12-profesor-vista-previa-rp', true)
+	await desk.getByRole('button', { name: 'Sellar ficha y abrir Paso 2' }).click()
+	await desk.locator('#exam-rounds-0').waitFor()
+	await desk.getByRole('button', { name: 'Volver al Paso 1' }).click()
+	await desk.locator('#exam-moment').waitFor()
 
 	await desk.goto('/examen/vista/pa')
 	await desk.locator('#exam-ticket').waitFor()
-	assert.equal(await desk.getByRole('button', { name: 'Sellar ficha y abrir Paso 2' }).count(), 0)
 	await shot(desk, '13-profesor-vista-previa-pa', true)
+	await desk.getByRole('button', { name: 'Sellar ficha y abrir Paso 2' }).click()
+	await desk.locator('#exam-prUrl').waitFor()
+	await desk.getByRole('button', { name: 'Guardar entrega' }).click()
+	await desk.getByText('Solo vista previa (sin guardar).').waitFor()
 
 	assert.deepEqual(errors, [])
 	console.log(`Examen QA smoke passed! Captures and PDFs saved in ${shots}`)

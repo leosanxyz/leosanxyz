@@ -36,7 +36,7 @@ function loadStoredFicha(key: string, track: ExamTrack): ExamFicha | null {
 	} catch { return null }
 }
 
-export function FichaForm({ track, onSealed, preview = false }: { track: ExamTrack; onSealed?: (exam: ExamRecord) => void; preview?: boolean }) {
+export function FichaForm({ track, onSealed, preview = false, onPreviewNext }: { track: ExamTrack; onSealed?: (exam: ExamRecord) => void; preview?: boolean; onPreviewNext?: () => void }) {
 	const { user } = usePortal()
 	const storageKey = `xp-examen:ficha:${user?.id ?? 'anon'}:${track}`
 	const [draft, setDraft] = useState<ExamFicha>(() => (!preview && loadStoredFicha(storageKey, track)) || (track === 'rp' ? emptyRpFicha() : emptyPaFicha()))
@@ -62,7 +62,8 @@ export function FichaForm({ track, onSealed, preview = false }: { track: ExamTra
 
 	async function submit(event: FormEvent) {
 		event.preventDefault()
-		if (busy || preview || !onSealed) return
+		if (preview) { onPreviewNext?.(); return }
+		if (busy || !onSealed) return
 		setChecked(true)
 		setError('')
 		const missing = fichaProblems(track, draft)
@@ -96,7 +97,7 @@ export function FichaForm({ track, onSealed, preview = false }: { track: ExamTra
 		onKeyDown={(event) => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault() }}>
 		{isRp ? <>
 			<fieldset>
-				<legend>5 cosas que noto jugando<small>Anota al menos 3 antes de sellar: momento + qué siente el jugador.</small></legend>
+				<legend>5 cosas que noto jugando<small>Mínimo 3</small></legend>
 				<ol className="exam-numbered">
 					{rp.observations.map((value, index) => <li key={index}>
 						<b>{index + 1}</b>
@@ -110,7 +111,7 @@ export function FichaForm({ track, onSealed, preview = false }: { track: ExamTra
 				</ol>
 				{complaint('observations')}
 			</fieldset>
-			<label>El momento que voy a mejorar<small>Algo que ya existe en tu juego, sin mecánica nueva.</small>
+			<label>El momento que voy a mejorar
 				<input id="exam-moment" value={rp.moment} maxLength={LINE_MAX} autoComplete="off"
 					onChange={(event) => set({ moment: event.target.value })} {...invalid('moment')} />
 				{complaint('moment')}
@@ -125,7 +126,7 @@ export function FichaForm({ track, onSealed, preview = false }: { track: ExamTra
 		</>}
 
 		<fieldset>
-			<legend>{isRp ? '3 ideas distintas' : '3 formas distintas de resolver «Tu decisión»'}<small>Las 3 son obligatorias.</small></legend>
+			<legend>{isRp ? '3 ideas distintas' : '3 formas distintas de resolver «Tu decisión»'}</legend>
 			<ol className="exam-numbered">
 				{draft.ideas.map((value, index) => <li key={IDEA_LETTERS[index]}>
 					<b>{IDEA_LETTERS[index]}</b>
@@ -140,14 +141,14 @@ export function FichaForm({ track, onSealed, preview = false }: { track: ExamTra
 			{complaint('ideas')}
 		</fieldset>
 
-		<label>Cuál elijo y por qué<small>{isRp ? 'Pensando en quien juega.' : 'Desde la experiencia del jugador.'}</small>
+		<label>Cuál elijo y por qué
 			<textarea id="exam-choiceReason" value={draft.choiceReason} maxLength={TEXT_MAX}
 				onChange={(event) => set({ choiceReason: event.target.value })} {...invalid('choiceReason')} />
 			{complaint('choiceReason')}
 		</label>
 
 		<fieldset>
-			<legend>{isRp ? 'En qué se va a notar' : '2 señales concretas de que quedó bien hecho'}<small>{isRp ? 'Dos señales concretas que alguien pueda ver al jugar.' : 'Más allá de compilar.'}</small></legend>
+			<legend>{isRp ? '2 señales de que quedó mejor' : '2 señales concretas de que quedó bien hecho'}</legend>
 			<ol className="exam-numbered">
 				{draft.signals.map((value, index) => <li key={index}>
 					<b>{index + 1}</b>
@@ -172,7 +173,6 @@ export function FichaForm({ track, onSealed, preview = false }: { track: ExamTra
 			id="exam-before"
 			slot="before"
 			label="Tu antes"
-			hint={isRp ? 'Sube 1 o 2 capturas o un clip corto del juego antes de cambiar nada.' : 'Sube 1 o 2 capturas o un clip corto en Unity antes de cambiar nada.'}
 			files={draft.before}
 			onChange={(before) => set({ before })}
 			onBusyChange={setUploading}
@@ -187,9 +187,9 @@ export function FichaForm({ track, onSealed, preview = false }: { track: ExamTra
 		</div>}
 		{error && <p className="xp-error" role="alert">{error}</p>}
 
-		{!preview && <div className="exam-actions" ref={actionsRef}>
-			<p className="exam-seal-note"><Icon name="lock" size={16} /> Al sellar se guarda la hora y el Paso 1 queda cerrado para abrir el Paso 2.</p>
+		<div className="exam-actions" ref={actionsRef}>
+			{!preview && <p className="exam-seal-note"><Icon name="lock" size={16} /> Al sellar, el Paso 1 queda cerrado y se abre el Paso 2.</p>}
 			<button className="xp-primary" disabled={busy}>{busy ? 'Sellando…' : 'Sellar ficha y abrir Paso 2'}</button>
-		</div>}
+		</div>
 	</form>
 }
