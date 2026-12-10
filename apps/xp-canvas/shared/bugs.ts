@@ -3,9 +3,10 @@ import type { StudentGroup } from './portal'
 
 /**
  * Where each student's report of their own game lives in `bug_reports`, whose `case_number` must be 1 to 20.
- * In the class-18 hunt, 1 to 3 were Leo's examples and students only ever held 4 to 20, so 1 is free for every student.
+ * In the class-18 hunt, 1 to 3 were Leo's examples and students only ever held 4 to 20;
+ * 1 holds class-23 reports and 2 holds `/examen`, so 3 is free for every student.
  */
-export const OWN_CASE = 1
+export const OWN_CASE = 3
 
 export const TITLE_MAX = 120, TEXT_MAX = 1000, STEP_MAX = 300, STEPS_MAX = 20, TIMES_MAX = 999
 export const IMAGES_MAX = 6, VIDEOS_MAX = 2

@@ -6,7 +6,7 @@ import type { CanvasEnv } from './access'
 import { handleBugsRequest } from './bugs'
 import type { AuthSession } from './portalAuth'
 import { PortalError } from './portalHttp'
-import type { BugReport, BugsStudentState, BugsTeacherState } from '../shared/bugs'
+import { OWN_CASE, type BugReport, type BugsStudentState, type BugsTeacherState } from '../shared/bugs'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 const uuid = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
@@ -79,7 +79,7 @@ describe('the report of a bug in the student\'s own game', () => {
 		const stolen = (await upload(luis)).data
 		expect((await save(ana, { ...REPORT, evidence: [stolen] })).status).toBe(400)
 	})
-	it('saves the report under case 1, edits it in place and drops the captures it no longer shows', async () => {
+	it('saves the report under OWN_CASE, edits it in place and drops the captures it no longer shows', async () => {
 		const { db, files, student, call, upload, save, reported } = portal()
 		const ana = student(1), { file, sent } = await reported(ana)
 		expect(sent.data.report).toMatchObject({ title: REPORT.title, times: 5, author: 'Alumno 1', username: 'A1', evidence: [{ id: file.id, kind: 'image' }] })
@@ -88,18 +88,24 @@ describe('the report of a bug in the student\'s own game', () => {
 		expect(again.data.report).toMatchObject({ title: 'La palanca de piedra no baja el puente', sentAt: sent.data.report.sentAt })
 		expect([...files.keys()]).toEqual([`bugs/${after.id}`])
 		expect((await call(ana, 'GET', `/files/${file.id}`)).status).toBe(404)
-		expect(db.prepare('SELECT case_number, revision FROM bug_reports').all()).toEqual([{ case_number: 1, revision: 2 }])
+		expect(db.prepare('SELECT case_number, revision FROM bug_reports').all()).toEqual([{ case_number: OWN_CASE, revision: 2 }])
 		expect((await call<BugsStudentState>(ana, 'GET', '')).data.report?.title).toBe('La palanca de piedra no baja el puente')
 	})
-	it('leaves the class-18 hunt as it was: other cases and Leo\'s example under case 1', async () => {
+	it('leaves historical cases untouched: class 23 (case 1), /examen (case 2), class 18 (case 7) and Leo\'s examples', async () => {
 		const { db, teacher, student, call, upload, reported } = portal()
 		const ana = student(1)
-		db.prepare("INSERT INTO bug_reports (user_id, case_number, report_json, sent_at, updated_at) VALUES (?, 7, '{}', 0, 0), ('teacher', 1, '{\"title\":\"Ejemplo\"}', 0, 0)").run(ana.user.id)
+		db.prepare(
+			"INSERT INTO bug_reports (user_id, case_number, report_json, sent_at, updated_at) VALUES (?, 1, '{\"title\":\"Clase 23\"}', 0, 0), (?, 2, '{\"track\":\"rp\"}', 0, 0), (?, 7, '{}', 0, 0), ('teacher', 1, '{\"title\":\"Ejemplo\"}', 0, 0), ('teacher', 3, '{\"title\":\"Ejemplo 3\"}', 0, 0)",
+		).run(ana.user.id, ana.user.id, ana.user.id)
 		await reported(ana)
 		expect((await call(teacher, 'PUT', '/report', { ...REPORT, evidence: [] })).status).toBe(404)
 		expect((await upload(teacher)).status).toBe(201)
-		expect(db.prepare('SELECT user_id, case_number, report_json FROM bug_reports WHERE case_number != 1 OR user_id = ?').all('teacher')).toEqual([
-			{ user_id: ana.user.id, case_number: 7, report_json: '{}' }, { user_id: 'teacher', case_number: 1, report_json: '{"title":"Ejemplo"}' },
+		expect(db.prepare('SELECT user_id, case_number, report_json FROM bug_reports WHERE case_number != ? OR user_id = ? ORDER BY user_id, case_number').all(OWN_CASE, 'teacher')).toEqual([
+			{ user_id: ana.user.id, case_number: 1, report_json: '{"title":"Clase 23"}' },
+			{ user_id: ana.user.id, case_number: 2, report_json: '{"track":"rp"}' },
+			{ user_id: ana.user.id, case_number: 7, report_json: '{}' },
+			{ user_id: 'teacher', case_number: 1, report_json: '{"title":"Ejemplo"}' },
+			{ user_id: 'teacher', case_number: 3, report_json: '{"title":"Ejemplo 3"}' },
 		])
 	})
 	it('checks what a file is and how much it weighs before keeping it, and takes two videos at most', async () => {
