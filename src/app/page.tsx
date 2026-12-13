@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useCallback, startTransition, type CSSProperties, type ReactNode } from "react";
 import Matter from "matter-js";
-import { GeistSans } from "geist/font/sans";
 import dynamic from 'next/dynamic';
 import { useWindowSize } from '@/hooks';
 import { prefetchArenaImages } from '@/utils/arenaImages';
@@ -37,7 +36,6 @@ interface Post {
   title: string;
 }
 
-const geist = GeistSans;
 const CONTROL_BUTTON_PRESS_MS = 110;
 type WebHapticsInstance = InstanceType<(typeof import("web-haptics"))["WebHaptics"]>;
 
@@ -1009,7 +1007,7 @@ export default function Home() {
       {/* Contenido central (Navegación o Posts) */}
       <div
         ref={contentContainerRef}
-        className={`${geist.className} main-content-shell no-scrollbar transition-opacity duration-500 ease-in-out`}
+        className="main-content-shell no-scrollbar transition-opacity duration-500 ease-in-out"
         style={styleMainContainer}
       >
         <div style={{ position: 'relative' }}>

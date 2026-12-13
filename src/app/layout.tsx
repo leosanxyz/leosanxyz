@@ -1,3 +1,4 @@
+import 'allo-font/friendly';
 import './globals.css';
 import type { ReactNode } from 'react';
 
