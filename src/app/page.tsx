@@ -4,14 +4,13 @@ import Matter from "matter-js";
 import dynamic from 'next/dynamic';
 import { useWindowSize } from '@/hooks';
 import { prefetchArenaImages } from '@/utils/arenaImages';
-import Typewriter from './components/Typewriter';
 import Screensaver from './components/Screensaver';
 import HomeNavigation from './components/HomeNavigation';
 import MorphingHoverList from './components/MorphingHoverList';
 import MobileGameControls, { type GameHaptic } from './components/MobileGameControls';
 
 // Lazy-load heavy optional components
-const ReactMarkdown = dynamic(() => import('react-markdown'));
+const Typewriter = dynamic(() => import('./components/Typewriter'));
 const AsciiAnimation = dynamic(() => import('./components/AsciiAnimation'), { ssr: false });
 const AboutMe = dynamic(() => import('./components/AboutMe'));
 const BookDetail = dynamic(() => import('./components/BookDetail'));
@@ -163,8 +162,6 @@ export default function Home() {
   const [postMeta, setPostMeta] = useState<PostMeta | null>(null);
   const [isLoadingContent, setIsLoadingContent] = useState(false);
   const [errorLoadingContent, setErrorLoadingContent] = useState<string | null>(null);
-  const [postTyped, setPostTyped] = useState(false);
-  const [skipTypewriter, setSkipTypewriter] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [asciiFrames, setAsciiFrames] = useState<string[] | null>(null);
   const [frameDelay, setFrameDelay] = useState<number>(100);
@@ -773,8 +770,6 @@ export default function Home() {
         setErrorLoadingContent(null);
         setPostContent(null); // Clear previous content
         setPostMeta(null);
-        setPostTyped(false); // Reset typing state when new content loads
-        setSkipTypewriter(false); // Reset skip state for new posts
         try {
           const response = await fetch(`/api/posts/${encodeURIComponent(selectedSlug)}`);
           if (!response.ok) {
@@ -835,7 +830,6 @@ export default function Home() {
     maxWidth: '800px',
     maxHeight: 'calc(100vh - 240px)',
     overflowY: 'auto',
-    padding: '20px',
     ...(viewMode === 'post' && isDesktop
       ? {
         left: 'auto',
@@ -874,7 +868,9 @@ export default function Home() {
       } : {}),
     ...(viewMode === 'post'
       ? {
-        backgroundColor: 'transparent',
+        bottom: '40px',
+        paddingBlock: 0,
+        overflowAnchor: 'none',
         borderRadius: '16px',
         backdropFilter: 'blur(8px)',
         boxShadow: `0 0 40px 40px ${darkMode ? 'rgba(26, 26, 26, 0.6)' : 'rgba(248, 250, 252, 0.6)'}`,
@@ -1044,7 +1040,7 @@ export default function Home() {
         className="main-content-shell no-scrollbar transition-opacity duration-500 ease-in-out"
         style={styleMainContainer}
       >
-        <div style={{ position: 'relative' }}>
+        <div style={{ position: 'relative', height: viewMode === 'post' ? '100%' : undefined }}>
           {viewMode === 'home' ? (
             // Vista Home: Navegación principal
             <HomeNavigation darkMode={darkMode} onNavigate={handleNavClick} />
@@ -1072,126 +1068,29 @@ export default function Home() {
               ) : null}
             </div>
           ) : viewMode === 'post' ? (
-            <>
-              {/* Fade effect at the top of scroll area - solo en modo post */}
-              <div style={{
-                position: 'sticky',
-                top: '-30px',
-                left: '-20px',
-                right: '-20px',
-                height: '40px',
-                zIndex: 15,
-                pointerEvents: 'none',
-                background: darkMode
-                  ? 'linear-gradient(to bottom, rgba(26, 26, 26, 0.95) 0%, rgba(26, 26, 26, 0.8) 30%, rgba(26, 26, 26, 0.4) 70%, rgba(26, 26, 26, 0) 100%)'
-                  : 'linear-gradient(to bottom, rgba(248, 250, 252, 0.95) 0%, rgba(248, 250, 252, 0.8) 30%, rgba(248, 250, 252, 0.4) 70%, rgba(248, 250, 252, 0) 100%)',
-                backdropFilter: 'blur(6px)',
-                borderTopLeftRadius: '16px',
-                borderTopRightRadius: '16px',
-              }} />
-              <div
-                className="markdown-content"
-                style={{
-                  textAlign: 'left',
-                  paddingBottom: '78px',
-                  height: '100%',
-                  overflowY: 'auto',
-                  boxSizing: 'border-box',
-                  // Desktop: alinea a la derecha
-                  ...(isDesktop
-                    ? {
-                      marginLeft: 'auto',
-                      marginRight: 0,
-                      maxWidth: '600px',
-                      paddingLeft: '120px', // grande a la izquierda
-                      paddingRight: '24px', // pequeño a la derecha
-                    }
-                    : {
-                      width: '100%',
-                      paddingLeft: '12px',
-                      paddingRight: '12px',
-                    }),
-                }}
-              >
-                {errorLoadingContent ? (
-                  <p style={{ color: 'red' }}>Error: {errorLoadingContent}</p>
-                ) : postContent !== null ? (
-                  <>
-                    {postMeta && !postContent.trimStart().startsWith('# ') ? (
-                      <header className="post-header">
-                        <h1 className="post-header__title">{postMeta.title}</h1>
-                        {postMeta.date || postMeta.types.length > 0 ? (
-                          <div className="post-header__meta">
-                            {postMeta.date ? (
-                              <time dateTime={postMeta.date}>{formatPostDate(postMeta.date)}</time>
-                            ) : null}
-                            {postMeta.types.map((type) => (
-                              <span key={type} className="post-header__tag">
-                                {type}
-                              </span>
-                            ))}
-                          </div>
+            errorLoadingContent ? (
+              <p style={{ color: 'red' }}>Error: {errorLoadingContent}</p>
+            ) : postContent !== null ? (
+              <Typewriter key={selectedSlug} text={postContent} scrollRef={contentContainerRef}>
+                {postMeta && !postContent.trimStart().startsWith('# ') ? (
+                  <header className="post-header">
+                    <h1 className="post-header__title">{postMeta.title}</h1>
+                    {postMeta.date || postMeta.types.length > 0 ? (
+                      <div className="post-header__meta">
+                        {postMeta.date ? (
+                          <time dateTime={postMeta.date}>{formatPostDate(postMeta.date)}</time>
                         ) : null}
-                      </header>
+                        {postMeta.types.map((type) => (
+                          <span key={type} className="post-header__tag">
+                            {type}
+                          </span>
+                        ))}
+                      </div>
                     ) : null}
-                    {!postTyped ? (
-                      <>
-                        {!skipTypewriter ? (
-                          <div style={{
-                            marginBottom: '20px',
-                            display: 'flex',
-                            justifyContent: 'flex-end'
-                          }}>
-                            <button
-                              onClick={() => setSkipTypewriter(true)}
-                              className="px-4 py-2 rounded-full shadow-md hover:shadow-lg transition-all duration-300"
-                              style={{
-                                backgroundColor: darkMode ? '#444' : '#fff',
-                                color: darkMode ? '#fff' : '#333',
-                                border: `2px solid ${darkMode ? '#666' : '#ddd'}`,
-                                fontSize: '14px',
-                                fontWeight: 'bold',
-                              }}
-                            >
-                              Saltar →
-                            </button>
-                          </div>
-                        ) : null}
-                        <Typewriter
-                          text={postContent}
-                          speed={25}
-                          onComplete={() => {
-                            setPostTyped(true);
-                            setSkipTypewriter(false);
-                          }}
-                          skip={skipTypewriter}
-                          className="w-full break-words"
-                        />
-                      </>
-                    ) : (
-                      <ReactMarkdown
-                        components={{
-                          h1: ({ children, ...props }) => <h1 style={{ color: darkMode ? '#f59e42' : '#d97706', marginBottom: '1.5rem', marginTop: '2rem' }} {...props}>{children}</h1>,
-                          h2: ({ children, ...props }) => <h2 style={{ color: darkMode ? '#eee' : '#111', borderBottom: `1px solid ${darkMode ? '#444' : '#ddd'}`, paddingBottom: '0.5rem', marginTop: '2.5rem', marginBottom: '1rem' }} {...props}>{children}</h2>,
-                          p: ({ children, ...props }) => <p style={{ textAlign: 'justify', lineHeight: '1.7', marginBottom: '1.2rem' }} {...props}>{children}</p>,
-                          a: ({ children, ...props }) => <a style={{ color: darkMode ? '#60a5fa' : '#2563eb' }} {...props}>{children}</a>,
-                          li: ({ children, ...props }) => <li style={{ marginBottom: '0.5rem' }} {...props}>{children}</li>,
-                          blockquote: ({ children, ...props }) => <blockquote style={{ borderLeft: `4px solid ${darkMode ? '#555' : '#ccc'}`, paddingLeft: '1rem', color: darkMode ? '#bbb' : '#555', fontStyle: 'italic', margin: '1.5rem 0' }} {...props}>{children}</blockquote>,
-                          code: ({ inline, className, children, ...props }: { inline?: boolean; className?: string; children?: React.ReactNode }) =>
-                            inline ? (
-                              <code className={className} style={{ background: darkMode ? '#333' : '#eee', padding: '0.2em 0.4em', borderRadius: '3px' }} {...props}>{children}</code>
-                            ) : (
-                              <pre className={className} style={{ background: darkMode ? '#222' : '#f5f5f5', padding: '1rem', borderRadius: '5px', overflowX: 'auto' }} {...props}><code>{children}</code></pre>
-                            ),
-                        }}
-                      >
-                        {postContent}
-                      </ReactMarkdown>
-                    )}
-                  </>
+                  </header>
                 ) : null}
-              </div>
-            </>
+              </Typewriter>
+            ) : null
           ) : (viewMode === 'books' || viewMode === 'book') ? (
             <>
               <div
