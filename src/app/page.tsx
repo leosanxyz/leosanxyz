@@ -36,6 +36,24 @@ interface Post {
   title: string;
 }
 
+interface PostMeta {
+  title: string;
+  date: string | null;
+  types: string[];
+}
+
+function formatPostDate(dateStr: string): string {
+  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return dateStr;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return new Intl.DateTimeFormat('es-MX', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
 const CONTROL_BUTTON_PRESS_MS = 110;
 type WebHapticsInstance = InstanceType<(typeof import("web-haptics"))["WebHaptics"]>;
 
@@ -134,12 +152,15 @@ export default function Home() {
   const playAnimationRef = useRef<(() => void) | null>(null);
   const [viewMode, setViewMode] = useState<'home' | 'blog' | 'post' | 'about' | 'books' | 'book'>('home');
   const [posts, setPosts] = useState<Post[]>([]);
+  const [hasLoadedPosts, setHasLoadedPosts] = useState(false);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
   const [errorLoadingPosts, setErrorLoadingPosts] = useState<string | null>(null);
+  const postsFetchInFlightRef = useRef(false);
 
   // State for selected post
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [postContent, setPostContent] = useState<string | null>(null);
+  const [postMeta, setPostMeta] = useState<PostMeta | null>(null);
   const [isLoadingContent, setIsLoadingContent] = useState(false);
   const [errorLoadingContent, setErrorLoadingContent] = useState<string | null>(null);
   const [postTyped, setPostTyped] = useState(false);
@@ -566,7 +587,9 @@ export default function Home() {
   }, [darkMode, soundEnabled]); // Agregar soundEnabled como dependencia
 
   // Función para obtener la lista de posts
-  const fetchPosts = async () => {
+  const fetchPosts = useCallback(async () => {
+    if (postsFetchInFlightRef.current) return;
+    postsFetchInFlightRef.current = true;
     setIsLoadingPosts(true);
     setErrorLoadingPosts(null);
     try {
@@ -579,21 +602,28 @@ export default function Home() {
         throw new Error(data.error);
       }
       setPosts(data.posts || []); // Asegurarse de que posts sea un array
+      setHasLoadedPosts(true);
     } catch (error) {
       console.error("Failed to fetch posts:", error);
       setErrorLoadingPosts(error instanceof Error ? error.message : 'Unknown error occurred');
       setPosts([]); // Limpiar posts en caso de error
     } finally {
+      postsFetchInFlightRef.current = false;
       setIsLoadingPosts(false);
     }
-  };
+  }, []);
 
-  // Efecto para cargar posts cuando viewMode cambia a 'blog'
+  // Prefetch blog list on mount so opening blog doesn't wait for a loading state
   useEffect(() => {
-    if (viewMode === 'blog') {
-      fetchPosts();
+    void fetchPosts();
+  }, [fetchPosts]);
+
+  // Retry loading posts if entering blog after a failed or unfinished load
+  useEffect(() => {
+    if (viewMode === 'blog' && !hasLoadedPosts && !postsFetchInFlightRef.current) {
+      void fetchPosts();
     }
-  }, [viewMode]);
+  }, [viewMode, hasLoadedPosts, fetchPosts]);
 
   useEffect(() => {
     if (viewMode !== 'books' && viewMode !== 'book' && contentContainerRef.current) {
@@ -609,10 +639,12 @@ export default function Home() {
       // Clear selected post when going to blog list
       setSelectedSlug(null);
       setPostContent(null);
+      setPostMeta(null);
     } else if (target === '/about') {
       startTransition(() => setViewMode('about')); setLastExitedBookId(null);
       setSelectedSlug(null);
       setPostContent(null);
+      setPostMeta(null);
     } else {
       prefetchArenaImages();
       setShowScreensaver(true);
@@ -641,6 +673,7 @@ export default function Home() {
       startTransition(() => setViewMode('blog'));
       setSelectedSlug(null);
       setPostContent(null);
+      setPostMeta(null);
       setErrorLoadingContent(null);
       setAsciiFrames(null);
     } else if (viewMode === 'book') {
@@ -682,7 +715,6 @@ export default function Home() {
       startTransition(() => setViewMode('home'));
     } else if (viewMode === 'blog') {
       startTransition(() => setViewMode('home'));
-      setPosts([]);
       setErrorLoadingPosts(null);
     }
   };
@@ -740,6 +772,7 @@ export default function Home() {
         setIsLoadingContent(true);
         setErrorLoadingContent(null);
         setPostContent(null); // Clear previous content
+        setPostMeta(null);
         setPostTyped(false); // Reset typing state when new content loads
         setSkipTypewriter(false); // Reset skip state for new posts
         try {
@@ -753,6 +786,7 @@ export default function Home() {
             throw new Error(data.error);
           }
           setPostContent(data.content);
+          setPostMeta(data.meta || null);
           setAsciiFrames(data.asciiFrames || null);
           setFrameDelay(data.frameDelay || 100);
         } catch (error) {
@@ -1019,9 +1053,7 @@ export default function Home() {
           ) : viewMode === 'blog' ? (
             // Vista Blog: Lista de posts
             <div className="blog-list">
-              {isLoadingPosts ? (
-                <p style={{ color: darkMode ? '#ccc' : '#555' }}>Cargando posts...</p>
-              ) : errorLoadingPosts ? (
+              {errorLoadingPosts ? (
                 <p style={{ color: 'red' }}>Error: {errorLoadingPosts}</p>
               ) : posts.length > 0 ? (
                 <MorphingHoverList
@@ -1035,9 +1067,9 @@ export default function Home() {
                   scrambleSpeed={25}
                   variant="blog"
                 />
-              ) : (
+              ) : hasLoadedPosts && !isLoadingPosts ? (
                 <p style={{ color: darkMode ? '#ccc' : '#555' }}>No hay posts todavía.</p>
-              )}
+              ) : null}
             </div>
           ) : viewMode === 'post' ? (
             <>
@@ -1081,60 +1113,83 @@ export default function Home() {
                     }),
                 }}
               >
-                {!postTyped ? (
+                {errorLoadingContent ? (
+                  <p style={{ color: 'red' }}>Error: {errorLoadingContent}</p>
+                ) : postContent !== null ? (
                   <>
-                    {!skipTypewriter ? (
-                      <div style={{
-                        marginBottom: '20px',
-                        display: 'flex',
-                        justifyContent: 'flex-end'
-                      }}>
-                        <button
-                          onClick={() => setSkipTypewriter(true)}
-                          className="px-4 py-2 rounded-full shadow-md hover:shadow-lg transition-all duration-300"
-                          style={{
-                            backgroundColor: darkMode ? '#444' : '#fff',
-                            color: darkMode ? '#fff' : '#333',
-                            border: `2px solid ${darkMode ? '#666' : '#ddd'}`,
-                            fontSize: '14px',
-                            fontWeight: 'bold',
-                          }}
-                        >
-                          Saltar →
-                        </button>
-                      </div>
+                    {postMeta && !postContent.trimStart().startsWith('# ') ? (
+                      <header className="post-header">
+                        <h1 className="post-header__title">{postMeta.title}</h1>
+                        {postMeta.date || postMeta.types.length > 0 ? (
+                          <div className="post-header__meta">
+                            {postMeta.date ? (
+                              <time dateTime={postMeta.date}>{formatPostDate(postMeta.date)}</time>
+                            ) : null}
+                            {postMeta.types.map((type) => (
+                              <span key={type} className="post-header__tag">
+                                {type}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </header>
                     ) : null}
-                    <Typewriter
-                      text={postContent || ''}
-                      speed={25}
-                      onComplete={() => {
-                        setPostTyped(true);
-                        setSkipTypewriter(false);
-                      }}
-                      skip={skipTypewriter}
-                      className="w-full break-words"
-                    />
+                    {!postTyped ? (
+                      <>
+                        {!skipTypewriter ? (
+                          <div style={{
+                            marginBottom: '20px',
+                            display: 'flex',
+                            justifyContent: 'flex-end'
+                          }}>
+                            <button
+                              onClick={() => setSkipTypewriter(true)}
+                              className="px-4 py-2 rounded-full shadow-md hover:shadow-lg transition-all duration-300"
+                              style={{
+                                backgroundColor: darkMode ? '#444' : '#fff',
+                                color: darkMode ? '#fff' : '#333',
+                                border: `2px solid ${darkMode ? '#666' : '#ddd'}`,
+                                fontSize: '14px',
+                                fontWeight: 'bold',
+                              }}
+                            >
+                              Saltar →
+                            </button>
+                          </div>
+                        ) : null}
+                        <Typewriter
+                          text={postContent}
+                          speed={25}
+                          onComplete={() => {
+                            setPostTyped(true);
+                            setSkipTypewriter(false);
+                          }}
+                          skip={skipTypewriter}
+                          className="w-full break-words"
+                        />
+                      </>
+                    ) : (
+                      <ReactMarkdown
+                        components={{
+                          h1: ({ children, ...props }) => <h1 style={{ color: darkMode ? '#f59e42' : '#d97706', marginBottom: '1.5rem', marginTop: '2rem' }} {...props}>{children}</h1>,
+                          h2: ({ children, ...props }) => <h2 style={{ color: darkMode ? '#eee' : '#111', borderBottom: `1px solid ${darkMode ? '#444' : '#ddd'}`, paddingBottom: '0.5rem', marginTop: '2.5rem', marginBottom: '1rem' }} {...props}>{children}</h2>,
+                          p: ({ children, ...props }) => <p style={{ textAlign: 'justify', lineHeight: '1.7', marginBottom: '1.2rem' }} {...props}>{children}</p>,
+                          a: ({ children, ...props }) => <a style={{ color: darkMode ? '#60a5fa' : '#2563eb' }} {...props}>{children}</a>,
+                          li: ({ children, ...props }) => <li style={{ marginBottom: '0.5rem' }} {...props}>{children}</li>,
+                          blockquote: ({ children, ...props }) => <blockquote style={{ borderLeft: `4px solid ${darkMode ? '#555' : '#ccc'}`, paddingLeft: '1rem', color: darkMode ? '#bbb' : '#555', fontStyle: 'italic', margin: '1.5rem 0' }} {...props}>{children}</blockquote>,
+                          code: ({ inline, className, children, ...props }: { inline?: boolean; className?: string; children?: React.ReactNode }) =>
+                            inline ? (
+                              <code className={className} style={{ background: darkMode ? '#333' : '#eee', padding: '0.2em 0.4em', borderRadius: '3px' }} {...props}>{children}</code>
+                            ) : (
+                              <pre className={className} style={{ background: darkMode ? '#222' : '#f5f5f5', padding: '1rem', borderRadius: '5px', overflowX: 'auto' }} {...props}><code>{children}</code></pre>
+                            ),
+                        }}
+                      >
+                        {postContent}
+                      </ReactMarkdown>
+                    )}
                   </>
-                ) : (
-                  <ReactMarkdown
-                    components={{
-                      h1: ({ children, ...props }) => <h1 style={{ color: darkMode ? '#f59e42' : '#d97706', marginBottom: '1.5rem', marginTop: '2rem' }} {...props}>{children}</h1>,
-                      h2: ({ children, ...props }) => <h2 style={{ color: darkMode ? '#eee' : '#111', borderBottom: `1px solid ${darkMode ? '#444' : '#ddd'}`, paddingBottom: '0.5rem', marginTop: '2.5rem', marginBottom: '1rem' }} {...props}>{children}</h2>,
-                      p: ({ children, ...props }) => <p style={{ textAlign: 'justify', lineHeight: '1.7', marginBottom: '1.2rem' }} {...props}>{children}</p>,
-                      a: ({ children, ...props }) => <a style={{ color: darkMode ? '#60a5fa' : '#2563eb' }} {...props}>{children}</a>,
-                      li: ({ children, ...props }) => <li style={{ marginBottom: '0.5rem' }} {...props}>{children}</li>,
-                      blockquote: ({ children, ...props }) => <blockquote style={{ borderLeft: `4px solid ${darkMode ? '#555' : '#ccc'}`, paddingLeft: '1rem', color: darkMode ? '#bbb' : '#555', fontStyle: 'italic', margin: '1.5rem 0' }} {...props}>{children}</blockquote>,
-                      code: ({ inline, className, children, ...props }: { inline?: boolean; className?: string; children?: React.ReactNode }) =>
-                        inline ? (
-                          <code className={className} style={{ background: darkMode ? '#333' : '#eee', padding: '0.2em 0.4em', borderRadius: '3px' }} {...props}>{children}</code>
-                        ) : (
-                          <pre className={className} style={{ background: darkMode ? '#222' : '#f5f5f5', padding: '1rem', borderRadius: '5px', overflowX: 'auto' }} {...props}><code>{children}</code></pre>
-                        ),
-                    }}
-                  >
-                    {postContent || ''}
-                  </ReactMarkdown>
-                )}
+                ) : null}
               </div>
             </>
           ) : (viewMode === 'books' || viewMode === 'book') ? (

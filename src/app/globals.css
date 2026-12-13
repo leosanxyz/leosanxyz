@@ -869,6 +869,85 @@ body {
   transform: scale(1.04);
 }
 
+/* Blog post header (frontmatter metadata + title) */
+.post-header {
+  margin-bottom: 1.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(17, 17, 17, 0.1);
+}
+
+.dark-mode .post-header {
+  border-bottom-color: rgba(238, 238, 238, 0.14);
+}
+
+.post-header__title {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.post-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
+  margin-top: 0.65rem;
+  font-size: 0.875rem;
+  color: rgba(17, 17, 17, 0.55);
+}
+
+.dark-mode .post-header__meta {
+  color: rgba(238, 238, 238, 0.58);
+}
+
+.post-header__tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  background: rgba(17, 17, 17, 0.06);
+  color: rgba(17, 17, 17, 0.72);
+}
+
+.dark-mode .post-header__tag {
+  background: rgba(238, 238, 238, 0.1);
+  color: rgba(238, 238, 238, 0.78);
+}
+
+/* Screensaver card head-to-tail reveal */
+@keyframes screensaverCardIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.screensaver-card {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  opacity: 0;
+  animation: screensaverCardIn 260ms cubic-bezier(0.19, 1, 0.22, 1) both;
+  animation-delay: calc(var(--card-index, 0) * 32ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screensaver-card {
+    opacity: 1;
+    animation: none;
+  }
+}
+
 /* Screensaver animation */
 @keyframes screensaverMove {
   0% {
