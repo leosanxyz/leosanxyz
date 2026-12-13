@@ -11,6 +11,7 @@ const FALLBACK_TOTAL_PAGES = 3;
 
 type ArenaImageVariant = {
   src?: string;
+  src_2x?: string;
   url?: string;
 };
 
@@ -43,19 +44,20 @@ function shuffleUrls(urls: string[]) {
 }
 
 function getArenaImageUrl(block: ArenaBlock): string | undefined {
+  // Prefer Are.na's pre-sized CDN variants (400–800px) so 250px screensaver cards load fast and sharp
   return (
-    block.image?.large?.src ??
-    block.image?.large?.url ??
+    block.image?.small?.src_2x ??
+    block.image?.small?.src ??
     block.image?.medium?.src ??
     block.image?.medium?.url ??
-    block.image?.small?.src ??
-    block.image?.small?.url ??
     block.image?.display?.src ??
     block.image?.display?.url ??
-    block.image?.original?.src ??
-    block.image?.original?.url ??
+    block.image?.large?.src ??
+    block.image?.large?.url ??
     block.image?.thumb?.src ??
     block.image?.thumb?.url ??
+    block.image?.original?.src ??
+    block.image?.original?.url ??
     block.image?.src ??
     block.image?.url
   );

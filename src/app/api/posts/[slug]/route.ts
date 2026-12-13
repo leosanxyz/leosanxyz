@@ -1,9 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import matter from 'gray-matter';
 // import { getCachedAsciiFrames } from '@/utils/gifToAscii';
 // import { getEnhancedAsciiFrames } from '@/utils/gifToAsciiImproved';
 import { getOptimizedAsciiFrames } from '@/utils/gifToAsciiAdvanced';
+
+function normalizeDate(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : value.trim();
+  }
+  return null;
+}
+
+function normalizeStringList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return [value.trim()];
+  }
+  return [];
+}
 
 // ASCII animations for different posts
 const postAnimations: Record<string, string[]> = {
@@ -145,8 +168,18 @@ export async function GET(
       return NextResponse.json({ error: 'Post not found' }, { status: 404 });
     }
 
-    // Read the file content
+    // Read the file content and separate YAML frontmatter from the markdown body
     const fileContent = fs.readFileSync(filePath, 'utf-8');
+    const parsed = matter(fileContent);
+    const bodyContent = parsed.content.trimStart();
+    const meta = {
+      title:
+        typeof parsed.data.title === 'string' && parsed.data.title.trim()
+          ? parsed.data.title.trim()
+          : decodedSlug.replace(/-/g, ' '),
+      date: normalizeDate(parsed.data.date),
+      types: normalizeStringList(parsed.data.type ?? parsed.data.tags),
+    };
     console.log(`Successfully read content for slug: ${decodedSlug}`);
 
     // First try to get optimized ASCII frames from GIF file
@@ -164,9 +197,10 @@ export async function GET(
       animationFrames = postAnimations[decodedSlug] || null;
     }
 
-    // Return the content and animation with frame delay
+    // Return the clean body, parsed header metadata, and animation with frame delay
     return NextResponse.json({ 
-      content: fileContent,
+      content: bodyContent,
+      meta,
       asciiFrames: animationFrames,
       frameDelay: frameDelay 
     });
