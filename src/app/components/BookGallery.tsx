@@ -3,15 +3,16 @@ import { books, type Book } from '@/data/books';
 
 interface BookGalleryProps {
   darkMode: boolean;
+  hidden: boolean;
   onBookClick: (book: Book, cover: DOMRect) => void;
   initialBookId?: string;
 }
 
-export default function BookGallery({ darkMode, onBookClick, initialBookId }: BookGalleryProps) {
+export default function BookGallery({ darkMode, hidden, onBookClick, initialBookId }: BookGalleryProps) {
   const subTextColor = darkMode ? '#bbb' : '#555';
 
   return (
-    <div className="book-gallery">
+    <div className="book-gallery" hidden={hidden}>
       <div className="book-gallery-heading">
         <p style={{ color: subTextColor, marginBottom: '0.5rem' }}>
           Mis recomendaciones personales de lectura

@@ -177,7 +177,77 @@ body {
   }
 }
 
-.main-content-shell { padding: 20px; }
+.main-content-frame {
+  --paper: #f8fafc;
+  --edge: clamp(32px, 7vh, 68px);
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.dark-mode .main-content-frame { --paper: #1a1a1a; }
+
+.main-content-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden auto;
+  overscroll-behavior-x: none;
+  overflow-anchor: none;
+  padding: 20px;
+  border-radius: inherit;
+}
+
+/* Mantener el filtro fuera de la capa que Safari desplaza. */
+.scroll-edges {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scroll-edge {
+  position: absolute;
+  inset-inline: 0;
+  height: var(--edge);
+  z-index: 11;
+}
+
+.scroll-edge--top {
+  top: 0;
+  --direction: to bottom;
+  --strength: var(--top, 0);
+}
+
+.scroll-edge--bottom {
+  bottom: 0;
+  --direction: to top;
+  --strength: var(--bottom, 0);
+}
+
+.scroll-edge::before,
+.scroll-edge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--strength);
+  -webkit-backdrop-filter: blur(var(--radius));
+  backdrop-filter: blur(var(--radius));
+  -webkit-mask-image: var(--falloff);
+  mask-image: var(--falloff);
+}
+
+.scroll-edge::before {
+  --radius: 2px;
+  --falloff: linear-gradient(var(--direction), #000 30%, #000c 51%, #0004 76%, transparent);
+}
+
+.scroll-edge::after {
+  --radius: 7px;
+  --falloff: linear-gradient(var(--direction), #000 10%, #000d 32%, #0005 58%, transparent 86%);
+  background: linear-gradient(var(--direction), var(--paper) 3%, transparent 88%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .scroll-edge { display: none; }
+}
 
 /* Mobile console controls */
 .mobile-game-controls {
@@ -185,7 +255,7 @@ body {
 }
 
 @media (max-width: 599px) {
-  .main-content-shell {
+  .main-content-frame {
     --mobile-controls-clearance: calc(
       36px + env(safe-area-inset-bottom) + clamp(128px, 36vw, 144px)
     );
@@ -196,13 +266,12 @@ body {
     width: calc(100% - 32px) !important;
     max-width: none !important;
     max-height: none !important;
-    padding: 12px;
-    box-sizing: border-box;
     transform: translateX(-50%) !important;
-    overflow-x: hidden;
-    overflow-y: auto;
+  }
+
+  .main-content-shell {
+    padding: 12px;
     overscroll-behavior: none;
-    overflow-anchor: none;
     scroll-behavior: auto;
     scroll-padding-block: 24px;
     touch-action: pan-y;
@@ -464,7 +533,7 @@ body {
 }
 
 @media (max-width: 599px) and (max-height: 700px) {
-  .main-content-shell {
+  .main-content-frame {
     top: 160px !important;
   }
 
@@ -868,8 +937,13 @@ body {
 }
 
 /* Blog reader */
+[data-view="post"] { --controls-height: 56px; }
+[data-view="post"] .main-content-shell { padding-block: 0; }
+[data-view="post"] .scroll-edge--bottom { bottom: var(--controls-height); }
+
 .markdown-content {
-  --paper: #f8fafc;
+  box-sizing: border-box;
+  padding-top: 60px;
   display: flex;
   flex-direction: column;
   min-height: 100%;
@@ -881,45 +955,21 @@ body {
   .markdown-content { padding-inline: 120px 24px; }
 }
 
-.dark-mode .markdown-content { --paper: #1a1a1a; }
-
-.markdown-content::before,
-.post-controls::before {
-  content: '';
-  pointer-events: none;
-  backdrop-filter: blur(5px);
-}
-
-.markdown-content::before {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  height: 60px;
-  background: linear-gradient(var(--paper) 6%, transparent 85%);
-  mask-image: linear-gradient(#000 5%, #000d 24%, #0005 58%, #0001 85%, transparent);
-}
-
 .post-controls {
   position: sticky;
+  background: var(--paper);
   bottom: 0;
   display: flex;
   justify-content: flex-end;
   margin-top: auto;
-  padding: 48px 0 12px;
+  flex: 0 0 var(--controls-height);
   pointer-events: none;
 }
 
-.post-controls::before {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(transparent 5%, var(--paper) 52%);
-  mask-image: linear-gradient(transparent, #0001 9%, #0005 24%, #000d 40%, #000 49%);
-}
-
 @media (max-height: 700px) {
-  .markdown-content::before { height: 32px; }
-  .post-controls { padding: 32px 0 4px; }
-  .markdown-content .post-body { margin-bottom: 12px; }
+  .markdown-content { padding-top: 32px; }
+  [data-view="post"] { --controls-height: 48px; }
+  .markdown-content .post-body { margin-bottom: 44px; }
 }
 
 .post-controls button {
@@ -993,7 +1043,7 @@ body {
 .post-body {
   position: relative;
   overflow: clip;
-  margin-bottom: clamp(16px, 5vh, 48px);
+  margin-bottom: calc(48px + clamp(16px, 5vh, 48px));
   mask:
     linear-gradient(#000 0 0) 0 0 / 100% var(--line-top, 0px) no-repeat,
     linear-gradient(#000 0 0) 0 0 / var(--caret-x, 0px) var(--line-bottom, 0px) no-repeat,
@@ -1224,6 +1274,7 @@ body {
   align-items: center;
   min-width: 0;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .book-item {
