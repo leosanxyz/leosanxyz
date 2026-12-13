@@ -276,7 +276,8 @@ const AboutMe: React.FC<AboutMeProps> = ({ darkMode, onGoToBooks }) => {
      const [mounted, setMounted] = useState(false);
      const [collageRevealed, setCollageRevealed] = useState(false);
      const [steveRevealed, setSteveRevealed] = useState(false);
-     const [bookStackRevealed, setBookStackRevealed] = useState(false);
+    const sideBooks = useMediaQuery('(min-width: 1200px) and (min-height: 580px)');
+    const bookStackRevealed = prefersReducedMotion || visible[sideBooks ? IDX.P1 : IDX.P4];
 
      useEffect(() => {
          // Mantener el array sincronizado si cambia el número de bloques
@@ -326,24 +327,6 @@ const AboutMe: React.FC<AboutMeProps> = ({ darkMode, onGoToBooks }) => {
          }
 
          const t = window.setTimeout(() => setSteveRevealed(true), 300);
-         return () => window.clearTimeout(t);
-     }, [prefersReducedMotion, visible]);
-
-     useEffect(() => {
-         // Reveal logic for BookStack (anchored to p4, idx 5 in blockRefs logic)
-         if (prefersReducedMotion === null) return;
-         if (prefersReducedMotion) {
-             setBookStackRevealed(true);
-             return;
-         }
-
-         // P4 is index 4 in contentBlocks, so index 5 in blockRefs (0 is header)
-         if (!visible[5]) {
-             setBookStackRevealed(false);
-             return;
-         }
-
-         const t = window.setTimeout(() => setBookStackRevealed(true), 300);
          return () => window.clearTimeout(t);
      }, [prefersReducedMotion, visible]);
 
@@ -541,7 +524,7 @@ const AboutMe: React.FC<AboutMeProps> = ({ darkMode, onGoToBooks }) => {
 
     useEffect(() => {
         // Anclar BookStack al párrafo 1 - a la derecha, debajo del collage
-        if (isDesktopWide === false) return;
+        if (!sideBooks) return;
 
         const p1El = blockRefs.current[1] ?? null;
         const scrollRoot = getScrollParent(p1El as HTMLElement | null);
@@ -590,22 +573,7 @@ const AboutMe: React.FC<AboutMeProps> = ({ darkMode, onGoToBooks }) => {
             window.removeEventListener('resize', schedule);
             scrollRoot?.removeEventListener('scroll', schedule as EventListener);
         };
-    }, [contentBlocks.length, isDesktopWide]);
-
-    useEffect(() => {
-        // Reveal BookStack after P4 is visible
-        if (prefersReducedMotion === null) return;
-        if (prefersReducedMotion) {
-            setBookStackRevealed(true);
-            return;
-        }
-        if (!visible[IDX.P1]) {
-            setBookStackRevealed(false);
-            return;
-        }
-        const t = window.setTimeout(() => setBookStackRevealed(true), 280);
-        return () => window.clearTimeout(t);
-    }, [prefersReducedMotion, visible, IDX.P4]);
+    }, [contentBlocks.length, sideBooks]);
 
     return (
         <div
@@ -699,13 +667,14 @@ const AboutMe: React.FC<AboutMeProps> = ({ darkMode, onGoToBooks }) => {
             )}
 
             {/* BookStack: desktop portal */}
-            {mounted && isDesktopWide && createPortal(
+            {mounted && sideBooks && createPortal(
                 <div
                     className="about-bookstack-media"
                     style={{
                         top: bookStackPos.top,
                         left: bookStackPos.left,
                         opacity: bookStackPos.opacity,
+                        visibility: bookStackPos.opacity > 0 && bookStackRevealed ? 'visible' : 'hidden',
                     }}
                 >
                     <div className={`about-reveal ${bookStackRevealed ? 'about-reveal--visible' : ''}`}>
@@ -783,7 +752,7 @@ const AboutMe: React.FC<AboutMeProps> = ({ darkMode, onGoToBooks }) => {
                             ) : null}
 
                             {/* Mobile/tablet: show BookStack in flow after p4 (idx 4) */}
-                            {i === 4 && isDesktopWide === false ? (
+                            {i === 4 && sideBooks === false ? (
                                 <div
                                     className="about-bookstack-media about-bookstack-media--inline"
                                 >

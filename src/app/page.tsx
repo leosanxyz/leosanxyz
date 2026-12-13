@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, useCallback, startTransition, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, startTransition } from "react";
 import Matter from "matter-js";
 import dynamic from 'next/dynamic';
 import { useWindowSize } from '@/hooks';
@@ -9,23 +9,19 @@ import HomeNavigation from './components/HomeNavigation';
 import MorphingHoverList from './components/MorphingHoverList';
 import MobileGameControls, { type GameHaptic } from './components/MobileGameControls';
 
+import BookDetail from './components/BookDetail';
+import BookGallery from './components/BookGallery';
+import SiteControls from './components/SiteControls';
+import type { Book } from '@/data/books';
+
 // Lazy-load heavy optional components
 const Typewriter = dynamic(() => import('./components/Typewriter'));
 const AsciiAnimation = dynamic(() => import('./components/AsciiAnimation'), { ssr: false });
 const AboutMe = dynamic(() => import('./components/AboutMe'));
-const BookDetail = dynamic(() => import('./components/BookDetail'));
-
-import BookGallery from './components/BookGallery';
-import type { BookGalleryRef, BookClickData } from './components/BookGallery';
-
-import type { Book } from '@/data/books';
 
 // Define un tipo para las propiedades personalizadas de los bloques
 interface BouncingBlock extends Matter.Body {
-  originX?: number;
-  originY?: number;
-  isBouncing?: boolean;
-  noteIndex?: number;
+  bounceStart?: number;
   noteFrequency?: number;
 }
 
@@ -53,7 +49,6 @@ function formatPostDate(dateStr: string): string {
   }).format(date);
 }
 
-const CONTROL_BUTTON_PRESS_MS = 110;
 type WebHapticsInstance = InstanceType<(typeof import("web-haptics"))["WebHaptics"]>;
 
 const HAPTIC_FALLBACK_DURATION: Record<GameHaptic, number> = {
@@ -62,92 +57,14 @@ const HAPTIC_FALLBACK_DURATION: Record<GameHaptic, number> = {
   rigid: 10,
 };
 
-interface ControlButtonProps {
-  onPress: () => void;
-  onFeedback?: () => void;
-  className: string;
-  style: CSSProperties;
-  ariaLabel: string;
-  children: ReactNode;
-}
-
-function ControlButton({ onPress, onFeedback, className, style, ariaLabel, children }: ControlButtonProps) {
-  const [isPressed, setIsPressed] = useState(false);
-  const timeoutRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current !== null) {
-        window.clearTimeout(timeoutRef.current);
-      }
-    };
-  }, []);
-
-  const queuePress = useCallback(() => {
-    if (timeoutRef.current !== null) {
-      window.clearTimeout(timeoutRef.current);
-    }
-
-    timeoutRef.current = window.setTimeout(() => {
-      onPress();
-      timeoutRef.current = null;
-    }, CONTROL_BUTTON_PRESS_MS);
-  }, [onPress]);
-
-  const release = useCallback(() => {
-    setIsPressed(false);
-  }, []);
-
-  return (
-    <button
-      type="button"
-      onPointerDown={() => {
-        onFeedback?.();
-        setIsPressed(true);
-      }}
-      onPointerUp={() => {
-        release();
-        queuePress();
-      }}
-      onPointerLeave={release}
-      onPointerCancel={release}
-      onClick={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          if (!event.repeat) onFeedback?.();
-          setIsPressed(true);
-        }
-      }}
-      onKeyUp={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          release();
-          queuePress();
-        }
-      }}
-      className={className}
-      style={{
-        ...style,
-        transform: isPressed ? 'scale(0.94)' : 'scale(1)',
-      }}
-      aria-label={ariaLabel}
-    >
-      {children}
-    </button>
-  );
-}
-
 export default function Home() {
   const sceneRef = useRef<HTMLDivElement>(null);
-  const engineRef = useRef<Matter.Engine | null>(null);
-  const renderRef = useRef<Matter.Render | null>(null);
   const hapticsRef = useRef<WebHapticsInstance | null>(null);
   const [hapticsSupported, setHapticsSupported] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
-  const [audioInitialized, setAudioInitialized] = useState(false);
+  const soundRef = useRef(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const blocksRef = useRef<Matter.Body[]>([]);
+  const blocksRef = useRef<BouncingBlock[]>([]);
   const playAnimationRef = useRef<(() => void) | null>(null);
   const [viewMode, setViewMode] = useState<'home' | 'blog' | 'post' | 'about' | 'books' | 'book'>('home');
   const [posts, setPosts] = useState<Post[]>([]);
@@ -167,35 +84,28 @@ export default function Home() {
   const [frameDelay, setFrameDelay] = useState<number>(100);
   const [showScreensaver, setShowScreensaver] = useState(false);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
-  const [bookStartRect, setBookStartRect] = useState<DOMRect | null>(null);
-  const [isExitingBook, setIsExitingBook] = useState(false);
-  const [savedScrollPosition, setSavedScrollPosition] = useState(0);
-  const [lastExitedBookId, setLastExitedBookId] = useState<string | null>(null);
-  const [bookDetailPosition, setBookDetailPosition] = useState<{ 
-    top: number; left: number; width: number; height: number;
-    viewportTop: number; viewportLeft: number;
-  } | null>(null);
+  const galleryScroll = useRef(0);
+  const previousCover = useRef<DOMRect | null>(null);
   const contentContainerRef = useRef<HTMLDivElement>(null);
-  const bookGalleryRef = useRef<BookGalleryRef>(null);
-  const bookDetailCoverRef = useRef<HTMLDivElement | null>(null);
-  
-   const handleCoverRef = useCallback((el: HTMLDivElement | null) => {
-     bookDetailCoverRef.current = el;
-   }, []);
+  const windowSize = useWindowSize();
 
-   // Get window size from hook
-   const windowSize = useWindowSize();
-
-   // Detectar si es móvil después del montaje para evitar error de hidratación
-   useEffect(() => {
-     // Establecer soundEnabled dependiendo del ancho de la pantalla
-     const isMobile = windowSize.width < 600;
-     setSoundEnabled(!isMobile); // Apagado en móviles, encendido en desktop
-     setIsDesktop(windowSize.width >= 900);
-   }, [windowSize.width]);
-
-  // Aplicar cambios al body cuando cambia el modo oscuro
   useEffect(() => {
+    setSoundEnabled(window.innerWidth >= 600);
+  }, []);
+
+  useLayoutEffect(() => {
+    soundRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    setIsDesktop(windowSize.width >= 900);
+  }, [windowSize.width]);
+
+  useLayoutEffect(() => {
+    for (const block of blocksRef.current) {
+      block.render.fillStyle = darkMode ? '#ddd' : '#222';
+      block.render.strokeStyle = darkMode ? '#eee' : '#444';
+    }
     // Aplicar estilos al body para eliminar márgenes blancos
     document.body.style.backgroundColor = darkMode ? '#1a1a1a' : '#f8fafc';
     document.body.style.margin = '0';
@@ -251,13 +161,11 @@ export default function Home() {
       if (!audioContext) {
         // Crear el contexto de audio si no existe
         audioContext = new (window.AudioContext)();
-        setAudioInitialized(true);
       }
 
       // En Safari y Chrome, el contexto inicialmente está en estado "suspended"
       if (audioContext.state === 'suspended') {
         audioContext.resume();
-        setAudioInitialized(true);
       }
 
       return audioContext;
@@ -265,7 +173,7 @@ export default function Home() {
 
     // Función para tocar un sonido que funciona en Safari y móviles
     const playSound = (frequency: number) => {
-      if (!soundEnabled) return;
+      if (!soundRef.current) return;
 
       try {
         const ctx = getAudioContext();
@@ -301,7 +209,6 @@ export default function Home() {
       MouseConstraint = Matter.MouseConstraint;
 
     const engine = Engine.create();
-    engineRef.current = engine;
 
     const render = Render.create({
       element: sceneRef.current!,
@@ -310,10 +217,9 @@ export default function Home() {
         width,
         height,
         wireframes: false,
-        background: darkMode ? '#1a1a1a' : '#f8fafc',
+        background: 'transparent',
       },
     });
-    renderRef.current = render;
 
     // Suelo invisible más abajo
     const ground = Bodies.rectangle(
@@ -337,25 +243,24 @@ export default function Home() {
       render: { visible: false },
     });
 
-    // Palabra a mostrar
-    const displayWord = word;
+    const titleWidth = word.length * (blockSize + spacing) - spacing;
     const getTitlePosition = (viewportWidth: number) => {
       const mobile = viewportWidth < 600;
-      const rightMargin = mobile
-        ? Math.max(12, viewportWidth * 0.04)
-        : Math.max(24, viewportWidth * 0.08);
+      const rightMargin = mobile ? 40 : viewportWidth * 0.08 + 24;
 
+      const available = viewportWidth - titleWidth;
+      const left = Math.min(available - 5, Math.max(64, available - rightMargin));
       return {
-        x: viewportWidth - displayWord.length * (blockSize + spacing) - rightMargin,
+        x: left + blockSize / 2,
         y: mobile ? 100 : 120,
       };
     };
 
     // Bloques de 'leosan' como estáticos en la parte superior derecha (más abajo)
     let titlePosition = getTitlePosition(width);
-    const blocks: Matter.Body[] = [];
-    for (let i = 0; i < displayWord.length; i++) {
-      const block = Bodies.rectangle(
+    const blocks: BouncingBlock[] = [];
+    for (let i = 0; i < word.length; i++) {
+      const block: BouncingBlock = Bodies.rectangle(
         titlePosition.x + i * (blockSize + spacing),
         titlePosition.y,
         blockSize,
@@ -363,18 +268,14 @@ export default function Home() {
         {
           isStatic: true,
           render: {
-            fillStyle: darkMode ? '#ddd' : '#222',
-            strokeStyle: darkMode ? '#eee' : '#444',
+            fillStyle: '#222',
+            strokeStyle: '#444',
             lineWidth: 2,
           },
-          label: displayWord[i],
+          label: word[i],
         }
       );
-      (block as BouncingBlock).originY = block.position.y; // dónde debe "volver"
-      (block as BouncingBlock).originX = block.position.x; // posición original en X
-      (block as BouncingBlock).isBouncing = false; // evita rebotes simultáneos
-      (block as BouncingBlock).noteIndex = i;
-      (block as BouncingBlock).noteFrequency = 261.63 * Math.pow(Math.pow(2, 1 / 12), i);
+      block.noteFrequency = 261.63 * 2 ** (i / 12);
       blocks.push(block);
     }
 
@@ -403,11 +304,44 @@ export default function Home() {
     });
     Composite.add(engine.world, mouseConstraint);
 
-    const initializeCanvasAudio = () => {
-      getAudioContext();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const bounceBlock = (block: BouncingBlock, audible = true) => {
+      if (block.bounceStart !== undefined) return;
+      block.bounceStart = performance.now();
+      if (audible) playSound(block.noteFrequency ?? 261.63);
     };
-    render.canvas.addEventListener('mousedown', initializeCanvasAudio);
-    render.canvas.addEventListener('touchstart', initializeCanvasAudio, { passive: true });
+
+    const blockAt = (event: PointerEvent) => {
+      const { offsetX: x, offsetY: y } = event;
+      return blocks.find(({ position }) =>
+        Math.abs(x - position.x) <= blockSize / 2 && Math.abs(y - position.y) <= blockSize / 2
+      );
+    };
+    const pressBlock = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      const block = blockAt(event);
+      if (block) bounceBlock(block);
+    };
+    const pointAtBlock = (event: PointerEvent) => {
+      render.canvas.style.cursor = blockAt(event) ? 'pointer' : '';
+    };
+    render.canvas.addEventListener('pointerdown', pressBlock);
+    render.canvas.addEventListener('pointermove', pointAtBlock);
+
+    // Usar el reloj de la escena evita un segundo bucle de animación por letra.
+    Matter.Events.on(engine, 'beforeUpdate', () => {
+      const now = performance.now();
+      for (const block of blocks) {
+        if (block.bounceStart === undefined) continue;
+        const progress = Math.min((now - block.bounceStart) / 300, 1);
+        const lift = reducedMotion.matches ? 4 : 40;
+        Matter.Body.setPosition(block, {
+          x: block.position.x,
+          y: titlePosition.y - lift * 4 * progress * (1 - progress),
+        });
+        if (progress === 1) block.bounceStart = undefined;
+      }
+    });
 
     Matter.Events.on(render, "afterRender", () => {
       const ctx = render.context;
@@ -418,94 +352,22 @@ export default function Home() {
       // Letras de los bloques
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
-        ctx.fillStyle = darkMode ? "#333" : "#fff";
+        ctx.fillStyle = b.render.fillStyle === "#ddd" ? "#333" : "#fff";
         ctx.fillText(b.label || '', b.position.x, b.position.y + 2);
       }
       ctx.restore();
     });
 
-    // Función auxiliar para el efecto de rebote con interpolación
-    const bounceBlock = (block: BouncingBlock) => {
-      if (block.isBouncing) return;
-      block.isBouncing = true;
-      // Play bounce sound
-      if (audioContext && soundEnabled) {
-        const freq = block.noteFrequency ?? 261.63;
-        playSound(freq);
-      }
-      const bounceHeight = 40; // stronger impulse
-      const duration = 300;
-      const half = duration / 2;
-      const easeOutQuad = (t: number) => t * (2 - t);
-
-      if (process.env.NODE_ENV !== 'production') {
-        console.log(`-> bounceBlock: "${block.label}" bounceHeight=${bounceHeight}, duration=${duration}`);
-      }
-
-      const startTime = performance.now();
-      function animateUp(time: number) {
-        const elapsed = time - startTime;
-        const progress = Math.min(elapsed / half, 1);
-        const origX = block.originX ?? block.position.x;
-        const origY = block.originY ?? block.position.y;
-        const y = origY - bounceHeight * easeOutQuad(progress);
-        Matter.Body.setPosition(block, { x: origX, y });
-        if (progress < 1) {
-          requestAnimationFrame(animateUp);
-        } else {
-          const downStart = performance.now();
-          function animateDown(now: number) {
-            const downElapsed = now - downStart;
-            const downProgress = Math.min(downElapsed / half, 1);
-            const origX = block.originX ?? block.position.x;
-            const origY = block.originY ?? block.position.y;
-            const y2 = origY - bounceHeight + bounceHeight * easeOutQuad(downProgress);
-            Matter.Body.setPosition(block, { x: origX, y: y2 });
-            if (downProgress < 1) {
-              requestAnimationFrame(animateDown);
-            } else {
-              Matter.Body.setPosition(block, { x: origX, y: origY });
-              block.isBouncing = false;
-              if (process.env.NODE_ENV !== 'production') {
-                console.log(`-> bounceBlock: "${block.label}" returned to origin`);
-              }
-            }
-          }
-          requestAnimationFrame(animateDown);
-        }
-      }
-      requestAnimationFrame(animateUp);
+    let timers: number[] = [];
+    const playWave = (audible: boolean) => {
+      timers.forEach(window.clearTimeout);
+      timers = blocks.map((block, index) => window.setTimeout(() => bounceBlock(block, audible), index * 100));
     };
-
-    // Añadir evento a la página completa para activar audio (necesario para Safari)
-    document.addEventListener('click', () => {
-      getAudioContext();
-    }, { once: true });
-
-    document.addEventListener('touchstart', () => {
-      getAudioContext();
-    }, { once: true });
-
-    // Animación inicial tipo gusano para las letras tras 2s de carga
-    const playWormAnimation = () => {
-      blocks.forEach((blk, idx) => {
-        setTimeout(() => {
-          bounceBlock(blk as BouncingBlock);
-        }, idx * 100);
-      });
+    playAnimationRef.current = () => {
+      if (window.AudioContext) getAudioContext();
+      playWave(true);
     };
-
-    // Guardar referencia a la función de animación
-    playAnimationRef.current = playWormAnimation;
-
-    setTimeout(() => {
-      // Intentamos iniciar el audio al lanzar la animación,
-      // pero primero tenemos que esperar una interacción del usuario
-      if (document.body.clientWidth) {
-        getAudioContext();
-      }
-      playWormAnimation();
-    }, 2000);
+    if (!reducedMotion.matches) timers.push(window.setTimeout(() => playWave(false), 2000));
 
     Render.run(render);
     const runner = Runner.create();
@@ -547,25 +409,10 @@ export default function Home() {
         y: nextTitlePosition.y - titlePosition.y,
       };
 
-      blocks.forEach((block, index) => {
-        const bouncingBlock = block as BouncingBlock;
-        const previousOriginY = bouncingBlock.originY ?? titlePosition.y;
-        const bounceOffsetY = block.position.y - previousOriginY;
-        const originX = nextTitlePosition.x + index * (blockSize + spacing);
-
-        bouncingBlock.originX = originX;
-        bouncingBlock.originY = nextTitlePosition.y;
-        Matter.Body.setPosition(block, {
-          x: originX,
-          y: nextTitlePosition.y + bounceOffsetY,
-        });
-      });
-
-      figures.forEach((figure) => {
-        Matter.Body.translate(figure, titleShift);
-      });
+      for (const body of [...blocks, ...figures]) {
+        Matter.Body.translate(body, titleShift);
+      }
       titlePosition = nextTitlePosition;
-
     };
     window.addEventListener('resize', handleResize);
 
@@ -573,15 +420,18 @@ export default function Home() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', handleResize);
-      render.canvas.removeEventListener('mousedown', initializeCanvasAudio);
-      render.canvas.removeEventListener('touchstart', initializeCanvasAudio);
+      render.canvas.removeEventListener('pointerdown', pressBlock);
+      render.canvas.removeEventListener('pointermove', pointAtBlock);
+      timers.forEach(window.clearTimeout);
+      playAnimationRef.current = null;
+      void audioContext?.close();
       Render.stop(render);
       Runner.stop(runner);
       Composite.clear(engine.world, false);
       Engine.clear(engine);
       if (render.canvas) render.canvas.remove();
     };
-  }, [darkMode, soundEnabled]); // Agregar soundEnabled como dependencia
+  }, []);
 
   // Función para obtener la lista de posts
   const fetchPosts = useCallback(async () => {
@@ -638,7 +488,8 @@ export default function Home() {
       setPostContent(null);
       setPostMeta(null);
     } else if (target === '/about') {
-      startTransition(() => setViewMode('about')); setLastExitedBookId(null);
+      startTransition(() => setViewMode('about'));
+      setSelectedBook(null);
       setSelectedSlug(null);
       setPostContent(null);
       setPostMeta(null);
@@ -674,40 +525,11 @@ export default function Home() {
       setErrorLoadingContent(null);
       setAsciiFrames(null);
     } else if (viewMode === 'book') {
-      if (bookDetailCoverRef.current) {
-        const rect = bookDetailCoverRef.current.getBoundingClientRect();
-        const containerRect = contentContainerRef.current?.getBoundingClientRect();
-        
-        // Get container padding to correctly offset position:fixed (which acts as absolute)
-        let paddingTop = 0;
-        let paddingLeft = 0;
-        if (contentContainerRef.current) {
-          const style = window.getComputedStyle(contentContainerRef.current);
-          paddingTop = parseFloat(style.paddingTop);
-          paddingLeft = parseFloat(style.paddingLeft);
-        }
-
-        setBookDetailPosition({ 
-          top: containerRect ? rect.top - containerRect.top - paddingTop : 0, 
-          left: containerRect ? rect.left - containerRect.left - paddingLeft : 0, 
-          width: rect.width, 
-          height: rect.height,
-          viewportTop: rect.top,
-          viewportLeft: rect.left,
-        });
-      }
-      setIsExitingBook(true);
-      
-      const restoreScroll = () => {
-        if (contentContainerRef.current) {
-          contentContainerRef.current.scrollTop = savedScrollPosition;
-        }
-      };
-      restoreScroll();
-      requestAnimationFrame(restoreScroll);
-      requestAnimationFrame(() => requestAnimationFrame(restoreScroll));
+      previousCover.current = contentContainerRef.current?.querySelector('.book-cover')?.getBoundingClientRect() ?? null;
+      setViewMode('books');
     } else if (viewMode === 'books') {
-      startTransition(() => setViewMode('about')); setLastExitedBookId(null);
+      startTransition(() => setViewMode('about'));
+      setSelectedBook(null);
     } else if (viewMode === 'about') {
       startTransition(() => setViewMode('home'));
     } else if (viewMode === 'blog') {
@@ -716,51 +538,43 @@ export default function Home() {
     }
   };
 
-  const handleBookClick = (data: BookClickData) => {
-    const container = contentContainerRef.current;
-
-    if (container) {
-      setSavedScrollPosition(container.scrollTop);
-    }
-    setSelectedBook(data.book);
-    setBookStartRect(data.rect);
+  const handleBookClick = (book: Book, cover: DOMRect) => {
+    galleryScroll.current = contentContainerRef.current?.scrollTop ?? 0;
+    previousCover.current = cover;
+    setSelectedBook(book);
     setViewMode('book');
-
-    if (container && windowSize.width <= 900) {
-      container.scrollTop = 0;
-      requestAnimationFrame(() => {
-        container.scrollTop = 0;
-      });
-    }
   };
 
   const handleGoToBooks = () => {
-    setLastExitedBookId(null);
-    setViewMode('books');
-    requestAnimationFrame(() => {
-      if (contentContainerRef.current) contentContainerRef.current.scrollTop = 0;
-    });
-  };
-
-  const handleBookExitComplete = () => {
-    const exitedBookId = selectedBook?.id || null;
-    setLastExitedBookId(exitedBookId);
-    startTransition(() => setViewMode('books'));
+    galleryScroll.current = 0;
     setSelectedBook(null);
-    setIsExitingBook(false);
-    
-    // Ensure scroll is preserved after switching back to main gallery
-    requestAnimationFrame(() => {
-      if (contentContainerRef.current) {
-        contentContainerRef.current.scrollTop = savedScrollPosition;
-      }
-    });
+    setViewMode('books');
   };
 
-  const getExitTargetRect = useCallback(() => {
-    if (!selectedBook || !bookGalleryRef.current) return null;
-    return bookGalleryRef.current.getBookRect(selectedBook.id);
-  }, [selectedBook]);
+  useLayoutEffect(() => {
+    const root = contentContainerRef.current;
+    if (!root || (viewMode !== 'books' && viewMode !== 'book')) return;
+    root.scrollTop = viewMode === 'books' ? galleryScroll.current : 0;
+    const from = previousCover.current;
+    previousCover.current = null;
+    if (!from || !selectedBook) return;
+
+    // Medir después de restaurar el scroll y antes del primer repintado.
+    const item = root.querySelector<HTMLElement>(`[data-book-id="${selectedBook.id}"]`);
+    const cover = item?.querySelector<HTMLElement>('.book-cover');
+    if (!item || !cover) return;
+    item.focus({ preventScroll: true });
+    const bounds = root.getBoundingClientRect();
+    const to = cover.getBoundingClientRect();
+    if (from.bottom <= bounds.top || from.top >= bounds.bottom ||
+        to.bottom <= bounds.top || to.top >= bounds.bottom ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    cover.parentElement?.animate([
+      { zIndex: 10, transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
+      { zIndex: 10, transform: 'none' },
+    ], { duration: 360, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+  }, [viewMode, selectedBook]);
 
   // Efecto para cargar el contenido del post seleccionado
   useEffect(() => {
@@ -795,28 +609,9 @@ export default function Home() {
     }
   }, [selectedSlug]);
 
-  // Toggle para cambiar entre modo claro y oscuro
-  const toggleDarkMode = () => {
-    setDarkMode(prev => !prev);
-  };
-
-  // Toggle para activar/desactivar sonido
   const toggleSound = () => {
-    setSoundEnabled(prev => {
-      const newState = !prev;
-      if (newState && playAnimationRef.current) {
-        // Si activamos el sonido, reproducir animación de gusano
-        playAnimationRef.current();
-      }
-      return newState;
-    });
-
-    // Crear evento de interacción fingido para iniciar el audio si es necesario
-    if (!audioInitialized) {
-      const event = new Event('click');
-      document.dispatchEvent(event);
-      setAudioInitialized(true);
-    }
+    if (!soundEnabled) playAnimationRef.current?.();
+    setSoundEnabled(!soundEnabled);
   };
 
   // Estilo condicional para el contenedor principal
@@ -849,14 +644,7 @@ export default function Home() {
         width: '90%',
         maxWidth: '700px',
       } : {}),
-    ...(viewMode === 'books'
-      ? {
-        left: '50%',
-        transform: 'translateX(-50%)',
-        width: '95%',
-        maxWidth: '1100px',
-      } : {}),
-    ...(viewMode === 'book'
+    ...(viewMode === 'books' || viewMode === 'book'
       ? {
         left: '50%',
         transform: 'translateX(-50%)',
@@ -935,94 +723,14 @@ export default function Home() {
         onHaptic={triggerHapticFeedback}
       />
 
-      {/* Dark Mode Switch */}
-      <ControlButton
-        onPress={toggleDarkMode}
+      <SiteControls
+        darkMode={darkMode}
+        soundEnabled={soundEnabled}
+        onToggleTheme={() => setDarkMode(!darkMode)}
+        onToggleSound={toggleSound}
+        onBack={viewMode === 'home' ? undefined : handleGoBack}
         onFeedback={() => triggerHapticFeedback('selection')}
-        ariaLabel={darkMode ? "Activar modo claro" : "Activar modo oscuro"}
-        className="control-button fixed z-20 flex items-center justify-center rounded-full shadow-md hover:shadow-lg transition-all duration-300"
-        style={{
-          backgroundColor: darkMode ? '#333' : '#fff',
-          color: darkMode ? '#fff' : '#333',
-          top: '40px',         // Más arriba
-          left: '24px',        // Cerca del margen izquierdo
-          width: '48px',       // Tamaño grande
-          height: '48px'       // Tamaño grande
-        }}
-      >
-        {darkMode ? (
-          // Luna
-          <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
-        ) : (
-          // Sol
-          <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="5"></circle>
-            <line x1="12" y1="1" x2="12" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="23"></line>
-            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-            <line x1="1" y1="12" x2="3" y2="12"></line>
-            <line x1="21" y1="12" x2="23" y2="12"></line>
-            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-          </svg>
-        )}
-      </ControlButton>
-
-      {/* Sound Toggle Button */}
-      <ControlButton
-        onPress={toggleSound}
-        onFeedback={() => triggerHapticFeedback('selection')}
-        ariaLabel={soundEnabled ? "Desactivar sonido" : "Activar sonido"}
-        className="control-button fixed z-20 flex items-center justify-center rounded-full shadow-md hover:shadow-lg transition-all duration-300"
-        style={{
-          backgroundColor: darkMode ? '#333' : '#fff',
-          color: darkMode ? '#fff' : '#333',
-          top: '100px',        // Debajo del botón de modo oscuro
-          left: '24px',        // Misma alineación horizontal
-          width: '48px',       // Mismo tamaño
-          height: '48px'       // Mismo tamaño
-        }}
-      >
-        {soundEnabled ? (
-          // Icono de volumen alto
-          <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-        ) : (
-          // Icono de volumen apagado
-          <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <line x1="23" y1="9" x2="17" y2="15"></line>
-            <line x1="17" y1="9" x2="23" y2="15"></line>
-          </svg>
-        )}
-      </ControlButton>
-
-      {/* Back Arrow Button - Visible in blog/post/about/books/book view */}
-      {(viewMode === 'blog' || viewMode === 'post' || viewMode === 'about' || viewMode === 'books' || viewMode === 'book') ? (
-        <ControlButton
-          onPress={handleGoBack}
-          onFeedback={() => triggerHapticFeedback('selection')}
-          ariaLabel="Volver"
-          className="control-button desktop-side-back fixed z-20 flex items-center justify-center rounded-full shadow-md hover:shadow-lg transition-all duration-300"
-          style={{
-            backgroundColor: darkMode ? '#333' : '#fff',
-            color: darkMode ? '#fff' : '#333',
-            top: '160px', // Position below sound button
-            left: '24px', // Align with other buttons
-            width: '48px',
-            height: '48px',
-            fontSize: '28px' // Adjust size of arrow
-          }}
-        >
-          ←
-        </ControlButton>
-      ) : null}
+      />
 
       {/* ASCII Animation - only on desktop in post view */}
       {viewMode === 'post' && isDesktop ? (
@@ -1091,45 +799,10 @@ export default function Home() {
                 ) : null}
               </Typewriter>
             ) : null
-          ) : (viewMode === 'books' || viewMode === 'book') ? (
-            <>
-              <div
-                style={{
-                  display:
-                    viewMode === 'books' ||
-                    isExitingBook ||
-                    (viewMode === 'book' && !selectedBook)
-                      ? 'block'
-                      : 'none',
-                }}
-              >
-                <BookGallery 
-                  ref={bookGalleryRef} 
-                  darkMode={darkMode} 
-                  onBookClick={handleBookClick}
-                  excludeFromAnimation={
-                    (isExitingBook && selectedBook ? selectedBook.id : lastExitedBookId) || undefined
-                  }
-                  hideBook={(viewMode === 'book' && selectedBook) ? selectedBook.id : undefined}
-                  initialBookId={lastExitedBookId ?? undefined}
-                />
-              </div>
-              {viewMode === 'book' && selectedBook ? (
-                <BookDetail
-                  key={selectedBook.id}
-                  book={selectedBook}
-                  darkMode={darkMode}
-                  quotes={selectedBook.quotes || []}
-                  isLoadingQuotes={false}
-                  startRect={bookStartRect}
-                  isExiting={isExitingBook}
-                  onExitComplete={handleBookExitComplete}
-                  getExitTargetRect={getExitTargetRect}
-                  exitCoverPosition={isExitingBook ? bookDetailPosition : null}
-                  onCoverRef={handleCoverRef}
-                />
-              ) : null}
-            </>
+          ) : viewMode === 'books' ? (
+            <BookGallery darkMode={darkMode} onBookClick={handleBookClick} initialBookId={selectedBook?.id} />
+          ) : selectedBook ? (
+            <BookDetail book={selectedBook} darkMode={darkMode} />
           ) : null}
         </div>
       </div>

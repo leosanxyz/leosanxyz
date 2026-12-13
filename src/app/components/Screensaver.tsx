@@ -1,277 +1,112 @@
 "use client";
-import { useEffect, useLayoutEffect, useState, useRef, type CSSProperties } from "react";
-import { useWindowSize } from '@/hooks';
+import { useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useMediaQuery, useWindowSize } from '@/hooks';
 import {
   getReadyArenaImages,
   loadReadyArenaImages,
   pickNextReadyArenaImage,
 } from '@/utils/arenaImages';
 
+const SPEED = 150; // px/s
+
+// Reflejar la trayectoria en cada borde permite colocar la cola incluso antes del primer cuadro.
+function reflect(value: number, limit: number) {
+  if (limit <= 0) return 0;
+  return limit - Math.abs(Math.abs(value % (2 * limit)) - limit);
+}
+
 interface ScreensaverProps {
   darkMode: boolean;
-  onClose?: () => void;
-}
-
-interface BouncingImage {
-  id: number;
-  initialIndex: number;
-  imageUrl: string;
-  position: { x: number; y: number };
-}
-
-const TRAIL_STEP = 20;
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
+  onClose: () => void;
 }
 
 export default function Screensaver({ darkMode, onClose }: ScreensaverProps) {
-  const [bouncingImages, setBouncingImages] = useState<BouncingImage[]>([]);
-  const animationRef = useRef<number>(0);
-  const velocityRef = useRef({ x: 3, y: 2 });
-  const positionHistory = useRef<{ x: number; y: number }[]>([]);
-  const currentPosition = useRef({ x: 100, y: 100 });
-
-  const windowSize = useWindowSize();
-  const isMobile = windowSize.width < 768;
-
-  const initializeBouncingImages = (images: string[], viewportWidth: number, viewportHeight: number) => {
-    const mobileLayout = viewportWidth < 768;
-    const bouncing: BouncingImage[] = [];
-    const numImages = mobileLayout ? Math.min(5, images.length) : Math.min(15, images.length);
-    const imageSize = mobileLayout ? 150 : 250;
-    const maxX = Math.max(0, viewportWidth - imageSize);
-    const maxY = Math.max(0, viewportHeight - imageSize);
-    const initialX = Math.random() * maxX;
-    const initialY = Math.random() * maxY;
-    const speedMultiplier = mobileLayout ? 3 : 6;
-    const nextVelocity = {
-      x: (Math.random() - 0.5) * speedMultiplier || 1.5,
-      y: (Math.random() - 0.5) * speedMultiplier || 1,
-    };
-
-    currentPosition.current = { x: initialX, y: initialY };
-    velocityRef.current = nextVelocity;
-    positionHistory.current = Array.from({ length: numImages * TRAIL_STEP }, (_, index) => ({
-      x: clamp(initialX - nextVelocity.x * index, 0, maxX),
-      y: clamp(initialY - nextVelocity.y * index, 0, maxY),
-    }));
-
-    for (let i = 0; i < numImages; i++) {
-      bouncing.push({
-        id: i,
-        initialIndex: i,
-        imageUrl: images[i % images.length],
-        position: positionHistory.current[i * TRAIL_STEP] || { x: initialX, y: initialY },
-      });
-    }
-
-    setBouncingImages(bouncing);
-  };
+  const { width, height } = useWindowSize();
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const mobile = width < 768;
+  const count = mobile ? 5 : 15;
+  const size = mobile ? 150 : 250;
+  const gap = mobile ? 36 : 50;
+  const [images, setImages] = useState<string[]>([]);
+  const trail = useRef<HTMLDivElement>(null);
+  const head = useRef({ x: 0, y: 0 });
 
   useLayoutEffect(() => {
-    let isActive = true;
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
-    const targetCount = viewportWidth < 768 ? 5 : 15;
-    const readyNow = getReadyArenaImages(targetCount);
+    head.current = { x: Math.random() * 2, y: Math.random() * 2 };
+  }, []);
 
-    if (readyNow && readyNow.length > 0) {
-      initializeBouncingImages(readyNow, viewportWidth, viewportHeight);
-      return () => {
-        isActive = false;
-      };
+  useLayoutEffect(() => {
+    const ready = getReadyArenaImages(count);
+    if (ready) {
+      setImages(ready);
+      return;
     }
+    let active = true;
+    loadReadyArenaImages(count).then(urls => {
+      if (active) setImages(urls);
+    }).catch(console.error);
+    return () => { active = false; };
+  }, [count]);
 
-    const initializeScreensaver = async () => {
-      try {
-        const images = await loadReadyArenaImages(targetCount);
-        if (!isActive || images.length === 0) return;
-        initializeBouncingImages(images, viewportWidth, viewportHeight);
-      } catch (error) {
-        console.error('Error:', error);
+  const rotateImages = useEffectEvent(() => {
+    const rest = images.slice(1);
+    setImages([...rest, pickNextReadyArenaImage(new Set(rest)) ?? images[0]]);
+  });
+
+  useLayoutEffect(() => {
+    if (!trail.current || !images.length) return;
+    const cards = Array.from(trail.current.children) as HTMLElement[];
+    const maxX = Math.max(1, width - size);
+    const maxY = Math.max(1, height - size);
+    let x = head.current.x * maxX;
+    let y = head.current.y * maxY;
+    let lastTime: number | undefined;
+    let frame: number;
+
+    const draw = (time?: number) => {
+      const distance = time === undefined || lastTime === undefined ? 0 : SPEED * (time - lastTime) / 1000;
+      lastTime = time;
+      // El vector (0.8, 0.6) mide uno: sólo cambia el sentido al rebotar.
+      const nextX = x + distance * 0.8;
+      const nextY = y + distance * 0.6;
+      if (Math.floor(nextX / maxX) !== Math.floor(x / maxX) || Math.floor(nextY / maxY) !== Math.floor(y / maxY)) {
+        rotateImages();
       }
+      x = nextX;
+      y = nextY;
+      head.current.x = (x / maxX) % 2;
+      head.current.y = (y / maxY) % 2;
+      cards.forEach((card, i) => {
+        const left = reflect(x - i * gap * 0.8, maxX);
+        const top = reflect(y - i * gap * 0.6, maxY);
+        card.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+      });
+      if (reducedMotion === false) frame = requestAnimationFrame(draw);
     };
-
-    void initializeScreensaver();
-
+    const resetTime = () => { lastTime = undefined; };
+    draw();
+    document.addEventListener('visibilitychange', resetTime);
     return () => {
-      isActive = false;
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', resetTime);
     };
-  }, []);
-
-  useEffect(() => {
-    if (bouncingImages.length === 0) return;
-
-    const animate = () => {
-      const prev = currentPosition.current;
-      const currentVelocity = velocityRef.current;
-      let newX = prev.x + currentVelocity.x;
-      let newY = prev.y + currentVelocity.y;
-      let newVelX = currentVelocity.x;
-      let newVelY = currentVelocity.y;
-
-      const imageSize = isMobile ? 150 : 250;
-      let bounced = false;
-      if (newX <= 0 || newX >= windowSize.width - imageSize) {
-        newVelX = -newVelX;
-        newX = Math.max(0, Math.min(newX, windowSize.width - imageSize));
-        bounced = true;
-      }
-      if (newY <= 0 || newY >= windowSize.height - imageSize) {
-        newVelY = -newVelY;
-        newY = Math.max(0, Math.min(newY, windowSize.height - imageSize));
-        bounced = true;
-      }
-
-      if (bounced) {
-        setBouncingImages((prevImages) => {
-          if (prevImages.length < 2) return prevImages;
-
-          const rotatedImages = [...prevImages];
-          const firstImage = rotatedImages.shift();
-          if (firstImage) {
-            const currentUrls = new Set(rotatedImages.map((img) => img.imageUrl));
-            const nextUrl = pickNextReadyArenaImage(currentUrls) ?? firstImage.imageUrl;
-
-            rotatedImages.push({
-              ...firstImage,
-              imageUrl: nextUrl,
-            });
-          }
-
-          return rotatedImages;
-        });
-      }
-
-      velocityRef.current = { x: newVelX, y: newVelY };
-      currentPosition.current = { x: newX, y: newY };
-
-      positionHistory.current.unshift({ x: newX, y: newY });
-      if (positionHistory.current.length > bouncingImages.length * TRAIL_STEP) {
-        positionHistory.current.pop();
-      }
-
-      setBouncingImages((prevImages) =>
-        prevImages.map((img, index) => ({
-          ...img,
-          position: positionHistory.current[index * TRAIL_STEP] || { x: newX, y: newY },
-        }))
-      );
-
-      animationRef.current = requestAnimationFrame(animate);
-    };
-
-    animationRef.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current);
-      }
-    };
-  }, [bouncingImages.length, isMobile, windowSize.width, windowSize.height]);
-
-  useEffect(() => {
-    return () => {
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current);
-      }
-    };
-  }, []);
+  }, [images.length, width, height, size, gap, reducedMotion]);
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        backgroundColor: darkMode ? '#000' : '#fff',
-        zIndex: 9999,
-        overflow: 'hidden',
-        cursor: onClose ? 'pointer' : 'default',
-      }}
-      onClick={onClose}
-    >
-      {/* Fixed text in center */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '50%',
-          left: '50%',
-          transform: 'translate(-50%, -50%)',
-          textAlign: 'center',
-          zIndex: 10000,
-          pointerEvents: 'none',
-        }}
-      >
-        <h1
-          style={{
-            fontSize: '3rem',
-            marginBottom: '1rem',
-            color: darkMode ? '#fff' : '#000',
-            fontFamily: 'monospace',
-            textShadow: darkMode
-              ? '0 0 30px rgba(255, 255, 255, 0.8), 0 0 60px rgba(255, 255, 255, 0.4)'
-              : '0 0 30px rgba(0, 0, 0, 0.4)',
-            letterSpacing: '0.05em',
-          }}
-        >
-          sitio aún en construcción :)
-        </h1>
-
-        <p
-          style={{
-            color: darkMode ? '#888' : '#666',
-            fontSize: '1rem',
-            fontStyle: 'italic',
-            opacity: 0.8,
-          }}
-        >
-          Haz clic para cerrar
-        </p>
-      </div>
-
-      {/* Train of images */}
-      {bouncingImages.map((img, index) => (
-        <div
-          key={img.id}
-          style={{
-            position: 'absolute',
-            transform: `translate3d(${img.position.x}px, ${img.position.y}px, 0)`,
-            width: isMobile ? '150px' : '250px',
-            height: isMobile ? '150px' : '250px',
-            transition: 'none',
-            zIndex: 9998 - index,
-            willChange: 'transform',
-          }}
-        >
-          <div
-            className="screensaver-card"
-            style={{
-              '--card-index': img.initialIndex,
-              boxShadow: darkMode
-                ? '0 15px 40px rgba(255, 255, 255, 0.3)'
-                : '0 15px 40px rgba(0, 0, 0, 0.3)',
-            } as CSSProperties}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={img.imageUrl}
-              alt={`Arena image ${img.id}`}
-              draggable={false}
-              decoding="async"
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                display: 'block',
-              }}
-            />
+    <div className={darkMode ? "screensaver screensaver--dark" : "screensaver"} onClick={onClose}>
+      <div ref={trail} className="screensaver-trail" aria-hidden="true" style={{ '--card-size': `${size}px` } as CSSProperties}>
+        {images.map((url, index) => (
+          <div key={index} style={{ zIndex: images.length - index }}>
+            <div className="screensaver-card" style={{ '--card-index': index } as CSSProperties}>
+              <img src={url} alt="" draggable={false} decoding="async" />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
+      <div className="screensaver-message">
+        <h1>sitio aún en construcción :)</h1>
+        <span>{mobile ? 'Toca para cerrar' : 'Haz clic para cerrar'}</span>
+      </div>
     </div>
   );
 }
