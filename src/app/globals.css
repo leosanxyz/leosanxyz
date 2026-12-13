@@ -6,7 +6,7 @@
  
 /* Puedes agregar estilos globales personalizados aquí */
 body {
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Allo', system-ui, sans-serif;
 }
 
 /* Hide scrollbar but keep scroll */
@@ -58,6 +58,10 @@ body {
 
 .morph-list-shell--home {
   margin: 10vh auto 0;
+}
+
+.morph-list-shell--home .morph-list__link {
+  font-weight: 700;
 }
 
 .morph-list-shell--home .scramble-in__sizer,
