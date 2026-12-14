@@ -1,97 +1,65 @@
 "use client";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 interface ScrambleInProps {
   text: string;
+  delay?: number;
   scrambleSpeed?: number;
   scrambledLetterCount?: number;
-  autoStart?: boolean;
-  className?: string;
-  scrambledClassName?: string;
-  characters?: string;
-  onStart?: () => void;
-  onComplete?: () => void;
 }
 
-const defaultCharacters =
+const characters =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()_+-=[]{}|;:',.<>/?";
 
-const ScrambleIn: React.FC<ScrambleInProps> = ({
+export default function ScrambleIn({
   text,
-  scrambleSpeed = 50,
-  scrambledLetterCount = 8,
-  autoStart = true,
-  className,
-  scrambledClassName,
-  characters = defaultCharacters,
-  onStart,
-  onComplete,
-}) => {
-  const [display, setDisplay] = useState<string[]>(() =>
-    Array(text.length).fill("")
-  );
-  const frameRef = useRef<number | null>(null);
-  const idxRef = useRef<number>(0);
-
-  const start = useCallback(() => {
-    onStart?.();
-    idxRef.current = 0;
-    const total = text.length;
-
-    const scramble = () => {
-      const currentIdx = idxRef.current;
-      const revealed = text.slice(0, currentIdx).split("");
-      const scrambleCount = Math.min(
-        scrambledLetterCount,
-        total - currentIdx
-      );
-      const scrambled = Array.from({ length: scrambleCount }, () =>
-        characters.charAt(Math.floor(Math.random() * characters.length))
-      );
-      const rest = Array(total - currentIdx - scrambleCount).fill("");
-      setDisplay([...revealed, ...scrambled, ...rest]);
-
-      if (currentIdx < total) {
-        idxRef.current = currentIdx + 1;
-        frameRef.current = window.setTimeout(scramble, scrambleSpeed);
-      } else {
-        onComplete?.();
-      }
-    };
-    scramble();
-  }, [text, scrambleSpeed, scrambledLetterCount, characters, onStart, onComplete]);
+  delay = 0,
+  scrambleSpeed = 36,
+  scrambledLetterCount = 4,
+}: ScrambleInProps) {
+  const [display, setDisplay] = useState({ index: 0, scrambled: "" });
+  const letters = useMemo(() => Array.from(text), [text]);
 
   useEffect(() => {
-    if (autoStart) {
-      start();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setDisplay({ index: letters.length, scrambled: "" });
+      return;
     }
-    return () => {
-      if (frameRef.current) {
-        clearTimeout(frameRef.current);
+
+    let index = 0;
+    let timer: number;
+    const scramble = () => {
+      const length = Math.min(scrambledLetterCount, letters.length - index);
+      const scrambled = Array.from({ length }, () =>
+        characters.charAt(Math.floor(Math.random() * characters.length))
+      ).join("");
+      setDisplay({ index, scrambled });
+      if (index < letters.length) {
+        index++;
+        timer = window.setTimeout(scramble, scrambleSpeed);
       }
     };
-  }, [text, autoStart, start]);
+    if (delay) timer = window.setTimeout(scramble, delay);
+    else scramble();
+    return () => window.clearTimeout(timer);
+  }, [letters, delay, scrambleSpeed, scrambledLetterCount]);
 
+  // Las letras finales fijan el ancho y los saltos de línea desde el primer cuadro.
   return (
-    <span className={`scramble-in${className ? ` ${className}` : ""}`} aria-label={text}>
-      <span className="scramble-in__sizer" aria-hidden="true">
-        {text}
-      </span>
-      <span className="scramble-in__animated" aria-hidden="true">
-        {display.map((char, i) => {
-          const isScrambled = char !== text[i];
-          return (
-            <span
-              key={i}
-              className={isScrambled ? scrambledClassName : undefined}
-            >
-              {char}
-            </span>
-          );
-        })}
-      </span>
+    <span className="scramble-in" aria-hidden="true">
+      {letters.map((letter, i) => {
+        if (/\s/.test(letter)) return letter;
+        const offset = i - display.index;
+        return (
+          <span
+            key={i}
+            className="scramble-in__letter"
+            data-scramble={offset < 0 ? undefined : display.scrambled.charAt(offset)}
+          >
+            {letter}
+          </span>
+        );
+      })}
     </span>
   );
-};
-
-export default ScrambleIn;
+}

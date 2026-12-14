@@ -18,9 +18,11 @@ function reflect(value: number, limit: number) {
 interface ScreensaverProps {
   darkMode: boolean;
   onClose: () => void;
+  closing?: boolean;
+  onExited?: () => void;
 }
 
-export default function Screensaver({ darkMode, onClose }: ScreensaverProps) {
+export default function Screensaver({ darkMode, onClose, closing, onExited }: ScreensaverProps) {
   const { width, height } = useWindowSize();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const mobile = width < 768;
@@ -93,7 +95,14 @@ export default function Screensaver({ darkMode, onClose }: ScreensaverProps) {
   }, [images.length, width, height, size, gap, reducedMotion]);
 
   return (
-    <div className={darkMode ? "screensaver screensaver--dark" : "screensaver"} onClick={onClose}>
+    <div
+      className={darkMode ? "screensaver screensaver--dark" : "screensaver"}
+      data-closing={closing}
+      onClick={onClose}
+      onAnimationEnd={(event) => {
+        if (closing && event.target === event.currentTarget) onExited?.();
+      }}
+    >
       <div ref={trail} className="screensaver-trail" aria-hidden="true" style={{ '--card-size': `${size}px` } as CSSProperties}>
         {images.map((url, index) => (
           <div key={index} style={{ zIndex: images.length - index }}>

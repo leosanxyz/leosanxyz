@@ -18,20 +18,29 @@ body {
   display: none; /* Chrome/Safari */
 }
 
-/* Reserve the final text width while its characters scramble in. */
 .scramble-in {
+  display: block;
+}
+
+.scramble-in__letter {
   position: relative;
-  display: block;
 }
 
-.scramble-in__sizer {
-  display: block;
+.scramble-in__letter[data-scramble] {
   visibility: hidden;
+  opacity: 0.6;
 }
 
-.scramble-in__animated {
+.scramble-in__letter[data-scramble=""] {
+  opacity: 0;
+}
+
+.scramble-in__letter[data-scramble]:not([data-scramble=""])::before {
+  content: attr(data-scramble);
   position: absolute;
-  inset: 0;
+  left: 50%;
+  transform: translateX(-50%) scale(0.75);
+  visibility: visible;
 }
 
 /* Morphing hover lists */
@@ -62,11 +71,13 @@ body {
 
 .morph-list-shell--home .morph-list__link {
   font-weight: 700;
+  white-space: nowrap;
 }
 
-.morph-list-shell--home .scramble-in__sizer,
-.morph-list-shell--home .scramble-in__animated {
-  white-space: nowrap;
+@media (prefers-reduced-motion: no-preference) {
+  .scramble-in__letter {
+    transition: opacity 120ms ease-out;
+  }
 }
 
 .morph-list {
@@ -79,6 +90,10 @@ body {
   padding: 0;
   list-style: none;
   text-align: center;
+}
+
+.morph-list-shell--blog {
+  max-width: min(100%, 22rem);
 }
 
 .morph-list-shell--blog .morph-list {
@@ -101,9 +116,14 @@ body {
 }
 
 .morph-list-shell--blog .morph-list__link {
-  padding-block: 1rem;
-  font-size: 1.8rem;
+  padding-block: 0.5em;
+  font-size: clamp(1.5rem, 1rem + 1.4vw, 1.875rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
   overflow-wrap: anywhere;
+  opacity: 0.6;
 }
 
 .morph-list__link[data-active="true"],
@@ -1162,6 +1182,14 @@ body {
   cursor: pointer;
 }
 
+@keyframes screensaverOut {
+  to { opacity: 0; }
+}
+
+.screensaver[data-closing="true"] {
+  animation: screensaverOut 240ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
 .screensaver--dark {
   --paper: #1a1a1a;
   color: #eee;
@@ -1610,12 +1638,32 @@ body {
 
 /* Teclas de la consola */
 .site-controls {
+  --key-gap: 8px;
   position: fixed;
-  z-index: 20;
+  z-index: 10000;
   left: 24px;
   top: 32px;
   display: grid;
-  gap: 8px;
+  gap: var(--key-gap);
+}
+
+.desktop-side-back {
+  position: absolute;
+  top: calc(100% + var(--key-gap));
+  transform-origin: 50% 35%;
+}
+
+.site-controls > .control-button,
+.desktop-side-back {
+  transition: scale 280ms cubic-bezier(0.22, 1.6, 0.4, 1), opacity 140ms ease-out,
+    transform 140ms ease-out, box-shadow 140ms ease-out;
+}
+
+.site-controls[inert] > .control-button,
+.desktop-side-back[inert] {
+  opacity: 0;
+  scale: 0.68;
+  transition: scale 160ms ease-in, opacity 160ms ease-in;
 }
 
 .control-button {
@@ -1697,6 +1745,10 @@ body {
     animation: none;
   }
 
+  .site-controls > .control-button,
+  .site-controls[inert] > .control-button,
+  .desktop-side-back,
+  .desktop-side-back[inert],
   .control-button,
   .control-button svg,
   .book-stack-label,

@@ -1,4 +1,5 @@
 interface SiteControlsProps {
+  hidden: boolean;
   darkMode: boolean;
   soundEnabled: boolean;
   onToggleTheme: () => void;
@@ -8,7 +9,7 @@ interface SiteControlsProps {
 }
 
 export default function SiteControls({
-  darkMode, soundEnabled, onToggleTheme, onToggleSound, onBack, onFeedback,
+  hidden, darkMode, soundEnabled, onToggleTheme, onToggleSound, onBack, onFeedback,
 }: SiteControlsProps) {
   const press = (action: () => void) => () => {
     onFeedback();
@@ -16,7 +17,7 @@ export default function SiteControls({
   };
 
   return (
-    <div className="site-controls">
+    <div className="site-controls" inert={hidden}>
       <button type="button" className="control-button control-theme" onClick={press(onToggleTheme)}
         aria-label={darkMode ? 'Activar modo claro' : 'Activar modo oscuro'}>
         <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -38,13 +39,13 @@ export default function SiteControls({
             d={soundEnabled ? 'M16 8.5a5.6 5.6 0 0 1 0 7M19 5a10 10 0 0 1 0 14' : 'm16.5 9.5 5 5m0-5-5 5'} />
         </svg>
       </button>
-      {onBack && (
-        <button type="button" className="control-button desktop-side-back" aria-label="Volver" onClick={press(onBack)}>
+      <div className="desktop-side-back" inert={!onBack}>
+        <button type="button" className="control-button" aria-label="Volver" onClick={onBack && press(onBack)}>
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="m10 5-7 7 7 7M3 12h17" />
           </svg>
         </button>
-      )}
+      </div>
     </div>
   );
 }

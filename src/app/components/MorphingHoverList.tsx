@@ -184,11 +184,17 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
               className="morph-list__link"
               data-active={activeIndex === index}
               data-gamepad-default={index === 0 ? "true" : undefined}
+              aria-label={item.label}
               href={item.href}
               onClick={(event) => onItemClick(event, item)}
               style={{ color: linkColor }}
             >
-              <ScrambleIn text={item.label} scrambleSpeed={scrambleSpeed} />
+              <ScrambleIn
+                text={item.label}
+                scrambleSpeed={scrambleSpeed}
+                delay={Math.min(index, 5) * 48}
+                scrambledLetterCount={2}
+              />
             </a>
           </li>
         ))}

@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import ReactMarkdown from 'react-markdown';
 
 interface TypewriterProps {
@@ -33,7 +33,7 @@ export default function Typewriter({ text, scrollRef, children }: TypewriterProp
   );
   const label = typing ? 'Saltar' : 'Reiniciar lectura';
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const reader = scrollRef.current;
     const body = bodyRef.current;
     if (!typing || !reader || !body) return;

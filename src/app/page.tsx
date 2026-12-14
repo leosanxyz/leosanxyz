@@ -73,22 +73,27 @@ export default function Home() {
   const [errorLoadingPosts, setErrorLoadingPosts] = useState<string | null>(null);
   const postsFetchInFlightRef = useRef(false);
 
-  // State for selected post
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
-  const [postContent, setPostContent] = useState<string | null>(null);
-  const [postMeta, setPostMeta] = useState<PostMeta | null>(null);
-  const [isLoadingContent, setIsLoadingContent] = useState(false);
-  const [errorLoadingContent, setErrorLoadingContent] = useState<string | null>(null);
-  const [isDesktop, setIsDesktop] = useState(false);
-  const [asciiFrames, setAsciiFrames] = useState<string[] | null>(null);
-  const [frameDelay, setFrameDelay] = useState<number>(100);
-  const [showScreensaver, setShowScreensaver] = useState(false);
+  const postRequest = useRef<AbortController | null>(null);
+  const [post, setPost] = useState<{
+    slug: string;
+    content?: string;
+    meta?: PostMeta;
+    asciiFrames?: string[];
+    frameDelay?: number;
+    error?: string;
+  } | null>(null);
+  const [exitingView, setExitingView] = useState<'blog' | 'post' | null>(null);
+  const activeLayer = useRef<HTMLDivElement>(null);
+  const exitingLayer = useRef<HTMLDivElement>(null);
+  const windowSize = useWindowSize();
+  const isDesktop = windowSize.width >= 900;
+  const [screensaver, setScreensaver] = useState<'open' | 'closing' | null>(null);
+  const showScreensaver = screensaver !== null;
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const galleryScroll = useRef(0);
   const previousCover = useRef<DOMRect | null>(null);
   const contentContainerRef = useRef<HTMLDivElement>(null);
   const edgesRef = useRef<HTMLDivElement>(null);
-  const windowSize = useWindowSize();
 
   useEffect(() => {
     setSoundEnabled(window.innerWidth >= 600);
@@ -98,9 +103,7 @@ export default function Home() {
     soundRef.current = soundEnabled;
   }, [soundEnabled]);
 
-  useEffect(() => {
-    setIsDesktop(windowSize.width >= 900);
-  }, [windowSize.width]);
+  useEffect(() => () => postRequest.current?.abort(), []);
 
   useLayoutEffect(() => {
     for (const block of blocksRef.current) {
@@ -478,27 +481,68 @@ export default function Home() {
     e.preventDefault();
     if (target === '/blog') {
       startTransition(() => setViewMode('blog'));
-      // Clear selected post when going to blog list
-      setSelectedSlug(null);
-      setPostContent(null);
-      setPostMeta(null);
     } else if (target === '/about') {
       startTransition(() => setViewMode('about'));
       setSelectedBook(null);
-      setSelectedSlug(null);
-      setPostContent(null);
-      setPostMeta(null);
     } else {
       prefetchArenaImages();
-      setShowScreensaver(true);
+      setScreensaver('open');
     }
   };
 
-  // Handler for clicking a post title
-  const handlePostClick = (e: React.MouseEvent<HTMLAnchorElement>, slug: string) => {
+  const closeScreensaver = () => {
+    setScreensaver(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? null : 'closing');
+  };
+
+  useLayoutEffect(() => {
+    const incoming = activeLayer.current;
+    const outgoing = exitingLayer.current;
+    if (!exitingView || !incoming || !outgoing) return;
+
+    // Al invertir el recorrido a mitad del fundido, continuar desde la opacidad actual.
+    const opacity = Number(getComputedStyle(outgoing).opacity);
+    for (const layer of [incoming, outgoing]) {
+      layer.getAnimations().forEach(animation => animation.cancel());
+    }
+    const options = { duration: 240 * opacity, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' };
+    incoming.animate([{ opacity: 1 - opacity }, { opacity: 1 }], options);
+    const fade = outgoing.animate([{ opacity }, { opacity: 0 }], { ...options, fill: 'forwards' });
+    fade.onfinish = () => {
+      setExitingView(null);
+      if (exitingView === 'post') setPost(null);
+    };
+    return () => { fade.onfinish = null; };
+  }, [exitingView]);
+
+  const changeReaderView = (from: 'blog' | 'post') => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setExitingView(reduced ? null : from);
+    setViewMode(from === 'blog' ? 'post' : 'blog');
+    if (reduced && from === 'post') setPost(null);
+  };
+
+  const handlePostClick = async (e: React.MouseEvent<HTMLAnchorElement>, slug: string) => {
     e.preventDefault();
-    setSelectedSlug(slug);
-    startTransition(() => setViewMode('post')); // Switch to post view
+    postRequest.current?.abort();
+    const request = new AbortController();
+    postRequest.current = request;
+    try {
+      // Mantener la lista visible hasta tener el texto y el lector listos.
+      const [response] = await Promise.all([
+        fetch(`/api/posts/${encodeURIComponent(slug)}`, { signal: request.signal }),
+        import('./components/Typewriter'),
+        isDesktop && import('./components/AsciiAnimation'),
+      ]);
+      const data = await response.json();
+      if (request.signal.aborted) return;
+      if (!response.ok || data.error) throw new Error(data.error || response.statusText);
+      setPost({ ...data, slug });
+    } catch (error) {
+      if (request.signal.aborted) return;
+      setPost({ slug, error: error instanceof Error ? error.message : 'No se pudo abrir el post.' });
+    }
+    postRequest.current = null;
+    changeReaderView('blog');
   };
 
   const triggerHapticFeedback = useCallback((pattern: GameHaptic, intensity = 0.45) => {
@@ -513,12 +557,7 @@ export default function Home() {
   // Handler para volver (depende del viewMode)
   const handleGoBack = () => {
     if (viewMode === 'post') {
-      startTransition(() => setViewMode('blog'));
-      setSelectedSlug(null);
-      setPostContent(null);
-      setPostMeta(null);
-      setErrorLoadingContent(null);
-      setAsciiFrames(null);
+      changeReaderView('post');
     } else if (viewMode === 'book') {
       previousCover.current = contentContainerRef.current?.querySelector('.book-detail .book-cover')?.getBoundingClientRect() ?? null;
       setViewMode('books');
@@ -528,6 +567,9 @@ export default function Home() {
     } else if (viewMode === 'about') {
       startTransition(() => setViewMode('home'));
     } else if (viewMode === 'blog') {
+      postRequest.current?.abort();
+      setExitingView(null);
+      setPost(null);
       startTransition(() => setViewMode('home'));
       setErrorLoadingPosts(null);
     }
@@ -595,55 +637,22 @@ export default function Home() {
     };
   }, [viewMode]);
 
-  // Efecto para cargar el contenido del post seleccionado
-  useEffect(() => {
-    if (selectedSlug) {
-      const fetchPostContent = async () => {
-        setIsLoadingContent(true);
-        setErrorLoadingContent(null);
-        setPostContent(null); // Clear previous content
-        setPostMeta(null);
-        try {
-          const response = await fetch(`/api/posts/${encodeURIComponent(selectedSlug)}`);
-          if (!response.ok) {
-            const errorData = await response.json().catch(() => ({})); // Try to get error msg
-            throw new Error(errorData.error || `Error ${response.status}: ${response.statusText}`);
-          }
-          const data = await response.json();
-          if (data.error) {
-            throw new Error(data.error);
-          }
-          setPostContent(data.content);
-          setPostMeta(data.meta || null);
-          setAsciiFrames(data.asciiFrames || null);
-          setFrameDelay(data.frameDelay || 100);
-        } catch (error) {
-          console.error("Failed to fetch post content:", error);
-          setErrorLoadingContent(error instanceof Error ? error.message : 'Unknown error loading content');
-        } finally {
-          setIsLoadingContent(false);
-        }
-      };
-      fetchPostContent();
-    }
-  }, [selectedSlug]);
-
   const toggleSound = () => {
     if (!soundEnabled) playAnimationRef.current?.();
     setSoundEnabled(!soundEnabled);
   };
 
   // Estilo condicional para el contenedor principal
-  const styleMainContainer: React.CSSProperties = {
+  const styleMainContainer = (mode: typeof viewMode): React.CSSProperties => ({
     position: 'fixed',
     top: '200px',
-    textAlign: viewMode === 'home' ? 'center' : 'left',
+    textAlign: mode === 'home' ? 'center' : 'left',
     color: darkMode ? '#eee' : '#111',
     zIndex: 10,
     opacity: 1,
     maxWidth: '840px',
     maxHeight: 'calc(100vh - 240px)',
-    ...(viewMode === 'post' && isDesktop
+    ...(mode === 'post' && isDesktop
       ? {
         left: 'auto',
         right: '5vw',
@@ -651,25 +660,25 @@ export default function Home() {
         width: '640px',
       }
       : {
-        left: viewMode === 'home' ? '50%' : '80px',
-        transform: viewMode === 'home' ? 'translateX(-50%)' : 'none',
-        width: viewMode === 'home' ? '90%' : 'calc(100% - 80px)',
+        left: mode === 'home' ? '50%' : '80px',
+        transform: mode === 'home' ? 'translateX(-50%)' : 'none',
+        width: mode === 'home' ? '90%' : 'calc(100% - 80px)',
       }),
-    ...(viewMode === 'about'
+    ...(mode === 'about'
       ? {
         left: '50%',
         transform: 'translateX(-50%)',
         width: '90%',
         maxWidth: '740px',
       } : {}),
-    ...(viewMode === 'books' || viewMode === 'book'
+    ...(mode === 'books' || mode === 'book'
       ? {
         left: '50%',
         transform: 'translateX(-50%)',
         width: '95%',
         maxWidth: '1100px',
       } : {}),
-    ...(viewMode === 'post'
+    ...(mode === 'post'
       ? {
         bottom: '40px',
         borderRadius: '16px',
@@ -686,6 +695,93 @@ export default function Home() {
         boxShadow: 'none',
         background: 'none',
       }),
+  });
+
+  const renderView = (mode: typeof viewMode) => {
+    const active = mode === viewMode;
+    return (
+      <div
+        ref={active ? activeLayer : exitingLayer}
+        inert={!active || showScreensaver}
+      >
+        {mode === 'post' && isDesktop && !post?.error && (
+          <AsciiAnimation
+            key={post?.slug}
+            darkMode={darkMode}
+            customFrames={post?.asciiFrames}
+            postTitle={post?.slug}
+            frameDelay={post?.frameDelay}
+          />
+        )}
+        <div className="main-content-frame" style={styleMainContainer(mode)} data-view={mode}>
+          <div ref={active ? contentContainerRef : null} className="main-content-shell no-scrollbar">
+            <div style={{ position: 'relative' }}>
+              {mode === 'home' ? (
+                // Vista Home: Navegación principal
+                screensaver !== 'open' && <HomeNavigation darkMode={darkMode} onNavigate={handleNavClick} />
+              ) : mode === 'about' ? (
+                <AboutMe darkMode={darkMode} onGoToBooks={handleGoToBooks} />
+              ) : mode === 'blog' ? (
+                // Vista Blog: Lista de posts
+                <div className="blog-list">
+                  {errorLoadingPosts ? (
+                    <p style={{ color: 'red' }}>Error: {errorLoadingPosts}</p>
+                  ) : posts.length > 0 ? (
+                    <MorphingHoverList
+                      darkMode={darkMode}
+                      items={posts.map((post) => ({
+                        id: post.slug,
+                        href: '#',
+                        label: post.title,
+                      }))}
+                      onItemClick={(event, item) => handlePostClick(event, item.id)}
+                      scrambleSpeed={25}
+                      variant="blog"
+                    />
+                  ) : hasLoadedPosts && !isLoadingPosts ? (
+                    <p style={{ color: darkMode ? '#ccc' : '#555' }}>No hay posts todavía.</p>
+                  ) : null}
+                </div>
+              ) : mode === 'post' ? (
+                post?.error ? (
+                  <p style={{ color: 'red' }}>Error: {post.error}</p>
+                ) : post?.content != null ? (
+                  <Typewriter key={post.slug} text={post.content} scrollRef={contentContainerRef}>
+                    {post.meta && !post.content.trimStart().startsWith('# ') ? (
+                      <header className="post-header">
+                        <h1 className="post-header__title">{post.meta.title}</h1>
+                        {post.meta.date || post.meta.types.length > 0 ? (
+                          <div className="post-header__meta">
+                            {post.meta.date ? (
+                              <time dateTime={post.meta.date}>{formatPostDate(post.meta.date)}</time>
+                            ) : null}
+                            {post.meta.types.map((type) => (
+                              <span key={type} className="post-header__tag">
+                                {type}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </header>
+                    ) : null}
+                  </Typewriter>
+                ) : null
+              ) : (
+                <>
+                  {/* Conservar las portadas ya cargadas durante la transición de vuelta en Safari. */}
+                  <BookGallery hidden={mode === 'book'} darkMode={darkMode} onBookClick={handleBookClick} initialBookId={selectedBook?.id} />
+                  {mode === 'book' && selectedBook && <BookDetail book={selectedBook} darkMode={darkMode} />}
+                </>
+              )}
+            </div>
+          </div>
+          <div ref={active ? edgesRef : null} className="scroll-edges" aria-hidden="true">
+            <div className="scroll-edge scroll-edge--top" />
+            <div className="scroll-edge scroll-edge--bottom" />
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -703,7 +799,12 @@ export default function Home() {
 
       {/* Screensaver Component */}
       {showScreensaver ? (
-        <Screensaver darkMode={darkMode} onClose={() => setShowScreensaver(false)} />
+        <Screensaver
+          darkMode={darkMode}
+          closing={screensaver === 'closing'}
+          onClose={closeScreensaver}
+          onExited={() => setScreensaver(null)}
+        />
       ) : null}
 
       <div
@@ -718,7 +819,7 @@ export default function Home() {
         darkMode={darkMode}
         hapticsSupported={hapticsSupported}
         navigationEnabled={windowSize.width > 0 && windowSize.width < 600 && !showScreensaver}
-        navigationKey={`${viewMode}:${selectedSlug ?? ''}:${selectedBook?.id ?? ''}:${showScreensaver}`}
+        navigationKey={`${viewMode}:${selectedBook?.id ?? ''}:${showScreensaver}`}
         navigationRootRef={contentContainerRef}
         smoothScroll={
           viewMode === 'about' ||
@@ -728,7 +829,7 @@ export default function Home() {
         }
         onBack={() => {
           if (showScreensaver) {
-            setShowScreensaver(false);
+            closeScreensaver();
           } else {
             handleGoBack();
           }
@@ -737,6 +838,7 @@ export default function Home() {
       />
 
       <SiteControls
+        hidden={screensaver === 'open'}
         darkMode={darkMode}
         soundEnabled={soundEnabled}
         onToggleTheme={() => setDarkMode(!darkMode)}
@@ -745,84 +847,8 @@ export default function Home() {
         onFeedback={() => triggerHapticFeedback('selection')}
       />
 
-      {/* ASCII Animation - only on desktop in post view */}
-      {viewMode === 'post' && isDesktop ? (
-        <AsciiAnimation
-          darkMode={darkMode}
-          customFrames={asciiFrames || undefined}
-          postTitle={selectedSlug || undefined}
-          frameDelay={frameDelay}
-        />
-      ) : null}
-
-      {/* Contenido central (Navegación o Posts) */}
-      <div className="main-content-frame" style={styleMainContainer} data-view={viewMode}>
-        <div ref={contentContainerRef} className="main-content-shell no-scrollbar">
-          <div style={{ position: 'relative' }}>
-            {viewMode === 'home' ? (
-              // Vista Home: Navegación principal
-              <HomeNavigation darkMode={darkMode} onNavigate={handleNavClick} />
-            ) : viewMode === 'about' ? (
-              <AboutMe darkMode={darkMode} onGoToBooks={handleGoToBooks} />
-            ) : viewMode === 'blog' ? (
-              // Vista Blog: Lista de posts
-              <div className="blog-list">
-                {errorLoadingPosts ? (
-                  <p style={{ color: 'red' }}>Error: {errorLoadingPosts}</p>
-                ) : posts.length > 0 ? (
-                  <MorphingHoverList
-                    darkMode={darkMode}
-                    items={posts.map((post) => ({
-                      id: post.slug,
-                      href: '#',
-                      label: post.title,
-                    }))}
-                    onItemClick={(event, item) => handlePostClick(event, item.id)}
-                    scrambleSpeed={25}
-                    variant="blog"
-                  />
-                ) : hasLoadedPosts && !isLoadingPosts ? (
-                  <p style={{ color: darkMode ? '#ccc' : '#555' }}>No hay posts todavía.</p>
-                ) : null}
-              </div>
-            ) : viewMode === 'post' ? (
-              errorLoadingContent ? (
-                <p style={{ color: 'red' }}>Error: {errorLoadingContent}</p>
-              ) : postContent !== null ? (
-                <Typewriter key={selectedSlug} text={postContent} scrollRef={contentContainerRef}>
-                  {postMeta && !postContent.trimStart().startsWith('# ') ? (
-                    <header className="post-header">
-                      <h1 className="post-header__title">{postMeta.title}</h1>
-                      {postMeta.date || postMeta.types.length > 0 ? (
-                        <div className="post-header__meta">
-                          {postMeta.date ? (
-                            <time dateTime={postMeta.date}>{formatPostDate(postMeta.date)}</time>
-                          ) : null}
-                          {postMeta.types.map((type) => (
-                            <span key={type} className="post-header__tag">
-                              {type}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                    </header>
-                  ) : null}
-                </Typewriter>
-              ) : null
-            ) : (
-              <>
-                {/* Conservar las portadas ya cargadas durante la transición de vuelta en Safari. */}
-                <BookGallery hidden={viewMode === 'book'} darkMode={darkMode} onBookClick={handleBookClick} initialBookId={selectedBook?.id} />
-                {viewMode === 'book' && selectedBook && <BookDetail book={selectedBook} darkMode={darkMode} />}
-              </>
-            )}
-          </div>
-        </div>
-        <div ref={edgesRef} className="scroll-edges" aria-hidden="true">
-          <div className="scroll-edge scroll-edge--top" />
-          <div className="scroll-edge scroll-edge--bottom" />
-        </div>
-      </div>
+      {viewMode !== 'post' ? renderView(viewMode) : exitingView === 'blog' && renderView('blog')}
+      {(viewMode === 'post' || exitingView === 'post') && renderView('post')}
     </>
   );
 }
