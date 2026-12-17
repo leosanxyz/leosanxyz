@@ -13,6 +13,7 @@ import BookDetail from './components/BookDetail';
 import BookGallery from './components/BookGallery';
 import SiteControls from './components/SiteControls';
 import type { Book } from '@/data/books';
+import type { AsciiAnimationData } from '@/utils/asciiTypes';
 
 // Lazy-load heavy optional components
 const Typewriter = dynamic(() => import('./components/Typewriter'));
@@ -49,6 +50,13 @@ function formatPostDate(dateStr: string): string {
   }).format(date);
 }
 
+interface CachedPostContent {
+  slug: string;
+  content: string;
+  meta: PostMeta;
+  hasGif: boolean;
+}
+
 type WebHapticsInstance = InstanceType<(typeof import("web-haptics"))["WebHaptics"]>;
 
 const HAPTIC_FALLBACK_DURATION: Record<GameHaptic, number> = {
@@ -73,13 +81,18 @@ export default function Home() {
   const [errorLoadingPosts, setErrorLoadingPosts] = useState<string | null>(null);
   const postsFetchInFlightRef = useRef(false);
 
-  const postRequest = useRef<AbortController | null>(null);
+  const postRequest = useRef<{ slug: string; controller: AbortController } | null>(null);
+  const postCacheRef = useRef<Map<string, CachedPostContent>>(new Map());
+  const postInFlightRef = useRef<Map<string, Promise<CachedPostContent>>>(new Map());
+  const asciiCacheRef = useRef<Map<string, AsciiAnimationData | null>>(new Map());
+  const asciiInFlightRef = useRef<Map<string, Promise<AsciiAnimationData | null>>>(new Map());
+  const [loadingPostSlug, setLoadingPostSlug] = useState<string | null>(null);
   const [post, setPost] = useState<{
     slug: string;
     content?: string;
     meta?: PostMeta;
-    asciiFrames?: string[];
-    frameDelay?: number;
+    hasGif?: boolean;
+    asciiData?: AsciiAnimationData | null;
     error?: string;
   } | null>(null);
   const [exitingView, setExitingView] = useState<'blog' | 'post' | null>(null);
@@ -103,7 +116,7 @@ export default function Home() {
     soundRef.current = soundEnabled;
   }, [soundEnabled]);
 
-  useEffect(() => () => postRequest.current?.abort(), []);
+  useEffect(() => () => postRequest.current?.controller.abort(), []);
 
   useLayoutEffect(() => {
     for (const block of blocksRef.current) {
@@ -469,12 +482,95 @@ export default function Home() {
     void fetchPosts();
   }, [fetchPosts]);
 
+  const fetchPostContent = useCallback((slug: string): Promise<CachedPostContent> => {
+    const cached = postCacheRef.current.get(slug);
+    if (cached) return Promise.resolve(cached);
+
+    const existing = postInFlightRef.current.get(slug);
+    if (existing) return existing;
+
+    const promise = fetch(`/api/posts/${encodeURIComponent(slug)}`)
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok || data.error) {
+          throw new Error(data.error || response.statusText);
+        }
+        const entry: CachedPostContent = {
+          slug,
+          content: data.content,
+          meta: data.meta,
+          hasGif: Boolean(data.hasGif),
+        };
+        postCacheRef.current.set(slug, entry);
+        return entry;
+      })
+      .finally(() => {
+        postInFlightRef.current.delete(slug);
+      });
+
+    postInFlightRef.current.set(slug, promise);
+    return promise;
+  }, []);
+
+  const fetchAsciiForSlug = useCallback((slug: string): Promise<AsciiAnimationData | null> => {
+    if (asciiCacheRef.current.has(slug)) {
+      return Promise.resolve(asciiCacheRef.current.get(slug) ?? null);
+    }
+
+    const existing = asciiInFlightRef.current.get(slug);
+    if (existing) return existing;
+
+    const promise = fetch(`/api/posts/${encodeURIComponent(slug)}/ascii`)
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const data = await response.json();
+        const ascii = (data.ascii ?? null) as AsciiAnimationData | null;
+        asciiCacheRef.current.set(slug, ascii);
+        return ascii;
+      })
+      .catch(() => null)
+      .finally(() => {
+        asciiInFlightRef.current.delete(slug);
+      });
+
+    asciiInFlightRef.current.set(slug, promise);
+    return promise;
+  }, []);
+
+  const prefetchPost = useCallback((slug: string) => {
+    void fetchPostContent(slug).catch(() => {});
+    if (isDesktop) {
+      void fetchAsciiForSlug(slug);
+    }
+  }, [fetchPostContent, fetchAsciiForSlug, isDesktop]);
+
   // Retry loading posts if entering blog after a failed or unfinished load
   useEffect(() => {
     if (viewMode === 'blog' && !hasLoadedPosts && !postsFetchInFlightRef.current) {
       void fetchPosts();
     }
   }, [viewMode, hasLoadedPosts, fetchPosts]);
+
+  // Warm-import reader modules and prefetch visible posts so clicks open immediately
+  useEffect(() => {
+    if (viewMode !== 'blog') return;
+    void import('./components/Typewriter');
+    if (isDesktop) void import('./components/AsciiAnimation');
+    for (const item of posts.slice(0, 4)) {
+      prefetchPost(item.slug);
+    }
+  }, [viewMode, posts, isDesktop, prefetchPost]);
+
+  // Load ASCII if viewport grows to desktop while reading a post
+  useEffect(() => {
+    if (viewMode !== 'post' || !isDesktop || !post?.hasGif || post.asciiData !== undefined) return;
+    const slug = post.slug;
+    void fetchAsciiForSlug(slug).then((asciiData) => {
+      setPost((current) =>
+        current && current.slug === slug ? { ...current, asciiData } : current
+      );
+    });
+  }, [viewMode, isDesktop, post?.slug, post?.hasGif, post?.asciiData, fetchAsciiForSlug]);
 
   // Handler para la navegación
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, target: string) => {
@@ -523,25 +619,58 @@ export default function Home() {
 
   const handlePostClick = async (e: React.MouseEvent<HTMLAnchorElement>, slug: string) => {
     e.preventDefault();
-    postRequest.current?.abort();
-    const request = new AbortController();
-    postRequest.current = request;
+    // Clicking the same post while it's already opening should not cancel and restart the load.
+    if (postRequest.current?.slug === slug) return;
+
+    postRequest.current?.controller.abort();
+    const controller = new AbortController();
+    postRequest.current = { slug, controller };
+    setLoadingPostSlug(slug);
+
+    const attachAsciiIfNeeded = (entry: CachedPostContent) => {
+      if (!isDesktop || !entry.hasGif) return;
+      if (asciiCacheRef.current.has(slug)) return;
+      void fetchAsciiForSlug(slug).then((asciiData) => {
+        setPost((current) =>
+          current && current.slug === slug ? { ...current, asciiData } : current
+        );
+      });
+    };
+
     try {
-      // Mantener la lista visible hasta tener el texto y el lector listos.
-      const [response] = await Promise.all([
-        fetch(`/api/posts/${encodeURIComponent(slug)}`, { signal: request.signal }),
-        import('./components/Typewriter'),
-        isDesktop && import('./components/AsciiAnimation'),
-      ]);
-      const data = await response.json();
-      if (request.signal.aborted) return;
-      if (!response.ok || data.error) throw new Error(data.error || response.statusText);
-      setPost({ ...data, slug });
+      const cached = postCacheRef.current.get(slug);
+      let entry: CachedPostContent;
+
+      if (cached) {
+        entry = cached;
+      } else {
+        const [loaded] = await Promise.all([
+          fetchPostContent(slug),
+          import('./components/Typewriter'),
+          isDesktop && import('./components/AsciiAnimation'),
+        ]);
+        if (controller.signal.aborted) return;
+        entry = loaded;
+      }
+
+      const cachedAscii = asciiCacheRef.current.get(slug);
+      setPost({
+        slug,
+        content: entry.content,
+        meta: entry.meta,
+        hasGif: entry.hasGif,
+        asciiData: cachedAscii,
+      });
+      attachAsciiIfNeeded(entry);
     } catch (error) {
-      if (request.signal.aborted) return;
+      if (controller.signal.aborted) return;
       setPost({ slug, error: error instanceof Error ? error.message : 'No se pudo abrir el post.' });
     }
-    postRequest.current = null;
+
+    if (postRequest.current?.controller === controller) {
+      postRequest.current = null;
+      setLoadingPostSlug(null);
+    }
     changeReaderView('blog');
   };
 
@@ -567,7 +696,9 @@ export default function Home() {
     } else if (viewMode === 'about') {
       startTransition(() => setViewMode('home'));
     } else if (viewMode === 'blog') {
-      postRequest.current?.abort();
+      postRequest.current?.controller.abort();
+      postRequest.current = null;
+      setLoadingPostSlug(null);
       setExitingView(null);
       setPost(null);
       startTransition(() => setViewMode('home'));
@@ -703,14 +834,15 @@ export default function Home() {
       <div
         ref={active ? activeLayer : exitingLayer}
         inert={!active || showScreensaver}
+        style={!active ? { pointerEvents: 'none' } : undefined}
       >
         {mode === 'post' && isDesktop && !post?.error && (
           <AsciiAnimation
             key={post?.slug}
             darkMode={darkMode}
-            customFrames={post?.asciiFrames}
+            asciiData={post?.asciiData}
+            hasGif={post?.hasGif}
             postTitle={post?.slug}
-            frameDelay={post?.frameDelay}
           />
         )}
         <div className="main-content-frame" style={styleMainContainer(mode)} data-view={mode}>
@@ -735,6 +867,8 @@ export default function Home() {
                         label: post.title,
                       }))}
                       onItemClick={(event, item) => handlePostClick(event, item.id)}
+                      onItemHover={(item) => prefetchPost(item.id)}
+                      loadingItemId={loadingPostSlug}
                       scrambleSpeed={25}
                       variant="blog"
                     />

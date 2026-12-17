@@ -27,7 +27,7 @@ La ruta de `xp.leosan.xyz` se declara como Custom Domain en `apps/xp-canvas/wran
 
 Next.js 16 usa App Router y React 19. La raíz contiene su `package.json`, `next.config.ts` y `tsconfig.json`. Las páginas están en `src/app/`; el layout y los estilos globales viven junto a ellas. Los componentes incluyen navegación, libros, animaciones y las piezas interactivas de la portada.
 
-Las rutas públicas son `/`, `/arte`, `/escritura` y `/software`; `/test-screensaver` es una página de prueba. `/api/posts` y `/api/posts/[slug]` leen Markdown de `content/blog/` y usan GIFs de `content/gifs/` para las animaciones ASCII. `/api/arena` consulta Are.na desde el servidor. Su token opcional `ARENA_ACCESS_TOKEN` pertenece al entorno de Vercel, nunca al cliente ni al portal.
+Las rutas públicas son `/`, `/arte`, `/escritura` y `/software`; `/test-screensaver` es una página de prueba. `/api/posts` y `/api/posts/[slug]` leen Markdown de `content/blog/`; `/api/posts/[slug]/ascii` convierte los GIFs de `content/gifs/` en cuadros de luminancia y paleta para las animaciones ASCII interactivas en canvas. `/api/arena` consulta Are.na desde el servidor. Su token opcional `ARENA_ACCESS_TOKEN` pertenece al entorno de Vercel, nunca al cliente ni al portal.
 
 ## Frontend del portal
 

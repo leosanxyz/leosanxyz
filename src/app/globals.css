@@ -20,6 +20,7 @@ body {
 
 .scramble-in {
   display: block;
+  pointer-events: none;
 }
 
 .scramble-in__letter {
@@ -112,7 +113,16 @@ body {
   line-height: 1.2;
   text-decoration: none;
   opacity: 0.42;
-  transition: opacity 150ms ease;
+  transform-origin: left center;
+  transition: opacity 150ms ease, transform 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.morph-list__link:active {
+  transform: scale(0.985);
+}
+
+.morph-list__link[data-loading="true"] {
+  opacity: 0.85;
 }
 
 .morph-list-shell--blog .morph-list__link {
@@ -570,30 +580,40 @@ body {
 /* About: right-side collage (uses whitespace to the right) */
 .about-side-media {
   position: fixed;
+  top: 0;
+  left: 0;
   width: 320px;
   pointer-events: none;
   user-select: none;
   z-index: 11; /* arriba del canvas y del contenido */
-  transition: opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: opacity;
+  transform-origin: 50% 35%;
+  will-change: transform, opacity;
 }
 
 .about-steve-media {
   position: fixed;
+  top: 0;
+  left: 0;
   width: var(--steve-size, 240px);
   pointer-events: none;
   user-select: none;
   z-index: 11;
-  transition: opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: opacity;
+  transform-origin: 50% 35%;
+  will-change: transform, opacity;
 }
 
 .about-bookstack-media {
   position: fixed;
+  top: 0;
+  left: 0;
   width: 280px;
   z-index: 11;
-  transition: opacity 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  will-change: opacity;
+  transform-origin: 50% 35%;
+  will-change: transform, opacity;
+}
+
+.about-bookstack-media .about-reveal:not(.about-reveal--visible) {
+  pointer-events: none;
 }
 
 .about-steve-wrap {
@@ -613,10 +633,13 @@ body {
 
 .about-steve-media--inline {
   position: relative;
+  top: auto;
+  left: auto;
   width: 100%;
   display: flex;
   justify-content: center;
   margin-top: 12px;
+  transform: none !important;
 }
 
 .about-bookstack-media--inline {
@@ -629,6 +652,7 @@ body {
   opacity: 1 !important;
   left: auto !important;
   top: auto !important;
+  transform: none !important;
 }
 
 .about-side-collage {
@@ -685,12 +709,17 @@ body {
   mix-blend-mode: multiply;
 }
 
+.dark-mode .about-side-aa {
+  mix-blend-mode: normal;
+}
+
 @media (max-width: 1100px) {
   /* En pantallas chicas ya no hay "whitespace" a la derecha */
   .about-side-media {
     position: relative;
     left: auto !important;
     top: auto !important;
+    transform: none !important;
     width: 100%;
     margin: 14px auto 0;
     display: flex;
@@ -701,6 +730,7 @@ body {
     position: relative;
     left: auto !important;
     top: auto !important;
+    transform: none !important;
     width: 100%;
     opacity: 1 !important;
   }
@@ -708,6 +738,7 @@ body {
     position: relative;
     left: auto !important;
     top: auto !important;
+    transform: none !important;
     width: 100%;
     opacity: 1 !important;
   }
@@ -716,21 +747,31 @@ body {
   }
 }
 
-/* About: progressive reveal (slide up + blur) */
+/* About: progressive reveal (crisp ease-out, minimal travel so content stays sharp as you read) */
 .about-reveal {
   opacity: 0;
-  transform: translate3d(0, 46px, 0);
-  filter: blur(8px);
+  transform: translate3d(0, 18px, 0);
+  filter: blur(4px);
   transition:
-    opacity 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    filter 620ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    opacity 380ms cubic-bezier(0.19, 1, 0.22, 1),
+    transform 440ms cubic-bezier(0.19, 1, 0.22, 1),
+    filter 380ms cubic-bezier(0.19, 1, 0.22, 1);
   will-change: transform, opacity, filter;
+}
+
+.about-reveal.about-reveal--media {
+  filter: none;
+  transform: translate3d(0, 18px, 0) scale(0.84);
+  transform-origin: 50% 35%;
+  transition:
+    opacity 360ms cubic-bezier(0.19, 1, 0.22, 1),
+    transform 420ms cubic-bezier(0.22, 1.12, 0.36, 1);
+  will-change: transform, opacity;
 }
 
 .about-reveal.about-reveal--visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: translate3d(0, 0, 0) scale(1);
   filter: blur(0);
 }
 
@@ -1738,7 +1779,46 @@ body {
   pointer-events: none;
 }
 
+/* Interactive GIF-to-ASCII stage (desktop post reader) */
+.ascii-stage {
+  position: fixed;
+  left: 88px;
+  right: calc(5vw + 640px + 20px);
+  top: 52%;
+  height: min(68vh, 540px);
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.ascii-stage[data-ready="true"] {
+  opacity: 1;
+}
+
+.ascii-canvas {
+  display: block;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[inert] .ascii-canvas {
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ascii-stage {
+    transition: none;
+  }
+
   .book-item,
   .book-detail-info,
   .book-detail-quotes {

@@ -41,7 +41,7 @@ const BookStack: React.FC<BookStackProps> = ({ onGoToBooks, darkMode }) => {
                 src={book.cover}
                 alt={book.title}
                 className="book-stack-img"
-                loading="lazy"
+                decoding="async"
               />
               <span className="book-stack-spine" />
             </span>

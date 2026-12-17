@@ -20,6 +20,8 @@ interface MorphingHoverListProps<T extends MorphingHoverItem> {
   darkMode: boolean;
   items: T[];
   onItemClick: (event: ReactMouseEvent<HTMLAnchorElement>, item: T) => void;
+  onItemHover?: (item: T) => void;
+  loadingItemId?: string | null;
   scrambleSpeed?: number;
   variant: "home" | "blog";
 }
@@ -50,6 +52,8 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
   darkMode,
   items,
   onItemClick,
+  onItemHover,
+  loadingItemId,
   scrambleSpeed,
   variant,
 }: MorphingHoverListProps<T>) {
@@ -128,6 +132,8 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
   ) => {
     if (event.pointerType === "touch") return;
     selectItem(index, event.currentTarget);
+    const item = items[index];
+    if (item) onItemHover?.(item);
   };
 
   const hasGamepadSelection = (list: HTMLElement) =>
@@ -178,11 +184,15 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
             className="morph-list__item"
             key={item.id}
             onPointerEnter={(event) => handlePointerEnter(event, index)}
-            onFocus={(event) => selectItem(index, event.currentTarget)}
+            onFocus={(event) => {
+              selectItem(index, event.currentTarget);
+              onItemHover?.(item);
+            }}
           >
             <a
               className="morph-list__link"
               data-active={activeIndex === index}
+              data-loading={loadingItemId === item.id || undefined}
               data-gamepad-default={index === 0 ? "true" : undefined}
               aria-label={item.label}
               href={item.href}
