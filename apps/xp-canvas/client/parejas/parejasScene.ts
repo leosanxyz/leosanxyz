@@ -4,6 +4,7 @@ import {
 	SRGBColorSpace, Texture, TorusGeometry, Vector3, WebGLRenderer,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { releaseSharedTextures } from '../components/sharedTextures'
 import { parejasPose, RETIRE, SECONDS } from './parejasPose'
 
 // Misma paleta que el gachapon y el buzón.
@@ -260,6 +261,7 @@ export function createParejasScene(canvas: HTMLCanvasElement, width: number, hei
 			camera.updateProjectionMatrix()
 		},
 		dispose() {
+			releaseSharedTextures(renderer, scene)
 			const geometries = new Set<BufferGeometry>(), materials = new Set<Material>()
 			scene.traverse((object) => {
 				if (!(object instanceof Mesh)) return

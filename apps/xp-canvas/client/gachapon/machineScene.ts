@@ -4,6 +4,7 @@ import {
 	PerspectiveCamera, PlaneGeometry, PointLight, Scene, SphereGeometry, SRGBColorSpace, Texture, TorusGeometry, Vector3, WebGLRenderer,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { releaseSharedTextures } from '../components/sharedTextures'
 import { capsuleHop, HATCH_OPEN, machinePose, TUMBLE_SECONDS } from './machinePose'
 
 const COLORS = {
@@ -188,6 +189,7 @@ export function createMachineScene(canvas: HTMLCanvasElement, width: number, hei
 			camera.updateProjectionMatrix()
 		},
 		dispose() {
+			releaseSharedTextures(renderer, scene)
 			scene.traverse((object) => {
 				if (!(object instanceof Mesh)) return
 				object.geometry.dispose()
