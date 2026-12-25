@@ -5,12 +5,15 @@ type ArenaImagesResponse = {
 };
 
 const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
-const INITIAL_PRELOAD_COUNT = 18;
-const IMAGE_DECODE_TIMEOUT_MS = 4500;
+const SPARE_LOADS = 3;
+const IMAGE_DECODE_TIMEOUT_MS = 20_000;
 
 let cachedImages: string[] | null = null;
 let cachedAt = 0;
 let inflightRequest: Promise<string[]> | null = null;
+
+// Las tarjetas que muestra el salvapantallas en cada tamaño, más las de repuesto
+const preloadCount = () => (window.innerWidth < 768 ? 5 : 15) + SPARE_LOADS;
 
 const decodedImages = new Set<string>();
 const failedImages = new Set<string>();
@@ -75,26 +78,48 @@ function warmAdditionalImages(urls: string[], count: number) {
   }
 }
 
+// Los GIF llegan en su tamaño original, de varios MB. Fuera de la primera tanda no frenan
+// la apertura, y siguen saliendo en la rotación.
+function orderImages(urls: string[]) {
+  const shuffled = [...urls];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const first = new Set(
+    shuffled.filter((url) => !/\.gif(\?|$)/i.test(url)).slice(0, preloadCount())
+  );
+  return [...first, ...shuffled.filter((url) => !first.has(url))];
+}
+
 async function fetchArenaImagesFromApi() {
-  const response = await fetch('/api/arena', { cache: 'no-store' });
+  const response = await fetch('/api/arena');
 
   if (!response.ok) {
     throw new Error(`Failed to fetch arena images: ${response.status}`);
   }
 
   const data: ArenaImagesResponse = await response.json();
-  const images = Array.isArray(data.images) ? data.images : [];
+  const images = orderImages(Array.isArray(data.images) ? data.images : []);
 
-  cachedImages = images;
-  cachedAt = Date.now();
+  if (images.length > 0) {
+    cachedImages = images;
+    cachedAt = Date.now();
+  }
 
   return images;
+}
+
+export function prefetchArenaList() {
+  void getArenaImages().catch(() => undefined);
 }
 
 export function prefetchArenaImages() {
   void getArenaImages()
     .then((images) => {
-      warmAdditionalImages(images, INITIAL_PRELOAD_COUNT);
+      // Pasar varias veces por el enlace no debe pedir otra tanda
+      const count = preloadCount();
+      warmAdditionalImages(images.slice(0, count), count);
     })
     .catch(() => undefined);
 }
@@ -117,51 +142,41 @@ export function getReadyArenaImages(targetCount: number): string[] | null {
   return ready.slice(0, targetCount);
 }
 
-export async function loadReadyArenaImages(targetCount: number): Promise<string[]> {
+/** Entrega cada imagen en cuanto carga, hasta completar `targetCount`. */
+export async function loadReadyArenaImages(targetCount: number, onReady: (url: string) => void) {
   const images = await getArenaImages();
-  if (images.length === 0) return [];
-
   const desired = Math.min(targetCount, images.length);
-  const ready: string[] = [];
+  const decoded = images.filter((url) => decodedImages.has(url)).slice(0, desired);
+  decoded.forEach(onReady);
+  let ready = decoded.length;
 
-  for (const url of images) {
-    if (decodedImages.has(url)) {
-      ready.push(url);
-      if (ready.length >= desired) break;
-    }
-  }
+  // Una conexión que se cortó no debe descartar imágenes para el siguiente intento
+  failedImages.clear();
+  const pending = images.filter((url) => !decodedImages.has(url));
 
-  let cursor = 0;
-  while (ready.length < desired && cursor < images.length) {
-    const remaining = desired - ready.length;
-    const batch: string[] = [];
-    // Over-fetch slightly so a broken or slow image does not stall the batch
-    const batchSize = Math.min(remaining + 3, images.length - cursor);
-
-    while (batch.length < batchSize && cursor < images.length) {
-      const candidate = images[cursor++];
-      if (!decodedImages.has(candidate) && !failedImages.has(candidate)) {
-        batch.push(candidate);
-      }
-    }
-
-    if (batch.length === 0) break;
-
-    const results = await Promise.all(
-      batch.map(async (url) => ({ url, ok: await preloadSingleImage(url) }))
-    );
-
-    for (const { url, ok } of results) {
-      if (ok && ready.length < desired) {
-        ready.push(url);
-      }
-    }
+  if (ready < desired) {
+    await new Promise<void>((resolve) => {
+      let loading = 0;
+      const loadNext = () => {
+        const url = pending.shift();
+        if (!url) return;
+        loading += 1;
+        void preloadSingleImage(url).then((ok) => {
+          loading -= 1;
+          if (ok && ready < desired) {
+            ready += 1;
+            onReady(url);
+          }
+          if (!ok && ready < desired) loadNext();
+          if (ready >= desired || loading === 0) resolve();
+        });
+      };
+      for (let i = desired - ready + SPARE_LOADS; i > 0; i--) loadNext();
+    });
   }
 
   // Keep a few reserve images decoded ahead of wall bounces
   warmAdditionalImages(images, 4);
-
-  return ready;
 }
 
 export function pickNextReadyArenaImage(excludeUrls: Set<string>): string | null {

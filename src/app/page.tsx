@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback, startTransit
 import Matter from "matter-js";
 import dynamic from 'next/dynamic';
 import { useWindowSize } from '@/hooks';
-import { prefetchArenaImages } from '@/utils/arenaImages';
+import { prefetchArenaImages, prefetchArenaList } from '@/utils/arenaImages';
 import Screensaver from './components/Screensaver';
 import HomeNavigation from './components/HomeNavigation';
 import MorphingHoverList from './components/MorphingHoverList';
@@ -140,9 +140,7 @@ export default function Home() {
   }, [darkMode]);
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      prefetchArenaImages();
-    }, 250);
+    const timeoutId = window.setTimeout(prefetchArenaList, 250);
 
     return () => {
       window.clearTimeout(timeoutId);
@@ -873,7 +871,7 @@ export default function Home() {
             <div style={{ position: 'relative' }}>
               {mode === 'home' ? (
                 // Vista Home: Navegación principal
-                screensaver !== 'open' && <HomeNavigation darkMode={darkMode} onNavigate={handleNavClick} />
+                screensaver !== 'open' && <HomeNavigation darkMode={darkMode} onNavigate={handleNavClick} onScreensaverIntent={prefetchArenaImages} />
               ) : mode === 'about' ? (
                 <AboutMe darkMode={darkMode} onGoToBooks={handleGoToBooks} />
               ) : mode === 'blog' ? (
