@@ -18,7 +18,7 @@ import { listAgentGrants, revokeAgentGrants } from './oauth'
 import { createPersonalBoard, ToolError } from './mcp'
 import {
 	allowedBoardIds, canReadBoard, clearPortalCookie, constantMatch, createPortalSession,
-	getPortalSession, hashPassword, loginAllowed, normalizeUsername, passwordProblem,
+	getPortalSession, hashPassword, hasPortalCookie, loginAllowed, normalizeUsername, passwordProblem,
 	portalDb, portalEnabled, publicUser, TEACHER_ID, validUsername, verifyPassword,
 	type AuthSession, type UserRow,
 } from './portalAuth'
@@ -26,6 +26,11 @@ import {
 function name(value: unknown) {
 	if (typeof value !== 'string' || !value.trim() || value.trim().length > 120 || /[\x00-\x1f]/.test(value)) throw new PortalError(400, 'Escribe un nombre de hasta 120 caracteres.')
 	return value.trim()
+}
+/** Class files stay in the browser's cache between visits, but only while the same person is signed in on that computer. */
+function forgetFiles(response: Response) {
+	response.headers.set('clear-site-data', '"cache"')
+	return response
 }
 async function library(env: CanvasEnv) { return (await catalog(env).fetch('http://catalog/api/library')).json<BoardLibrary>() }
 async function recheckRooms(env: CanvasEnv) {
@@ -49,7 +54,9 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 		const path = new URL(request.url).pathname, method = request.method
 		if (path === '/api/portal/session' && method === 'GET') {
 			const session = portalEnabled(env) ? await getPortalSession(request, env) : null
-			return json({ mode: portalEnabled(env) ? 'portal' : 'local', user: session?.user ?? null, ...(session ? { passCompleted: session.passCompleted } : {}) })
+			const state = { mode: portalEnabled(env) ? 'portal' : 'local', user: session?.user ?? null, ...(session ? { passCompleted: session.passCompleted } : {}) }
+			// Expired, closed elsewhere or disabled. The cookie stays: a password change may have just replaced it.
+			return portalEnabled(env) && !session && hasPortalCookie(request) ? forgetFiles(json(state)) : json(state)
 		}
 		if (!portalEnabled(env)) return json({ error: 'El portal no está habilitado.' }, 404)
 		if (method !== 'GET' && !isSameOrigin(request)) return json({ error: 'Origen inválido.' }, 403)
@@ -76,7 +83,7 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 				db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()),
 				db.prepare('DELETE FROM login_attempts WHERE window_start < ?').bind(Date.now() - 24 * 60 * 60 * 1000),
 			])
-			return json({ user: publicUser(user) }, 200, await createPortalSession(request, user, env))
+			return forgetFiles(json({ user: publicUser(user) }, 200, await createPortalSession(request, user, env)))
 		}
 		const session = await getPortalSession(request, env)
 		if (path === '/api/portal/logout' && method === 'POST') {
@@ -84,7 +91,7 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 				await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session.tokenHash).run()
 				await recheckRooms(env)
 			}
-			return json({ user: null }, 200, clearPortalCookie(request))
+			return forgetFiles(json({ user: null }, 200, clearPortalCookie(request)))
 		}
 		if (!session) throw new PortalError(401, 'Inicia sesión para continuar.')
 		if (path === '/api/portal/password' && method === 'POST') {

@@ -75,6 +75,7 @@ function cookie(request: Request, token: string, maxAge: number) {
 	return `${cookieName(request)}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${new URL(request.url).protocol === 'https:' ? '; Secure' : ''}`
 }
 export function clearPortalCookie(request: Request) { return cookie(request, '', 0) }
+export function hasPortalCookie(request: Request) { return readToken(request) !== '' }
 function readToken(request: Request) {
 	const name = cookieName(request)
 	return request.headers.get('cookie')?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? ''
