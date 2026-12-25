@@ -5,6 +5,7 @@ import type { Board } from '../../shared/boards'
 import type { AgentGrant, PortalSession, Roster } from '../../shared/portal'
 import { canvasHint, usePathname } from '../navigation'
 import { Icon } from './Icon'
+import { stopShimmer } from './shimmer'
 import { XpLogo } from './XpLogo'
 import '../boards/boards.css'
 import '../resources/resources.css'
@@ -89,13 +90,6 @@ export function PageSkeleton({ children, className, leaveDelay = 0, hold, label 
 		}
 	}, [leaveDelay])
 	return <div ref={ref} className={className}><Skeleton loading label={label}>{children}</Skeleton></div>
-}
-
-/** Skullet's shimmer never ends, and the browser keeps animating a shape after it leaves the page. */
-export function stopShimmer(element: HTMLElement) {
-	const animations = element.getAnimations({ subtree: true })
-	for (const layer of element.querySelectorAll('[skullet-layer]')) animations.push(...layer.shadowRoot?.getAnimations() ?? [])
-	for (const animation of animations) animation.cancel()
 }
 
 // Longest a shape waits in front of content that is still preparing itself.

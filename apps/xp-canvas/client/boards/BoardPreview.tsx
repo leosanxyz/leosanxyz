@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SkeletonBox } from 'skullet/react'
 import type { Board } from '../../shared/boards'
 import { Icon } from '../components/Icon'
-import { stopShimmer } from '../components/Skeleton'
+import { stopShimmer } from '../components/shimmer'
 
 const STAGGER_MS = 60
 
