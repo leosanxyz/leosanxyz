@@ -33,6 +33,7 @@ import { uploadLibraryFile } from '../resources/files'
 import type { Board } from '../../shared/boards'
 import { boardRequest } from '../boards/api'
 import { installThumbnail, thumbnailIsStale } from '../boards/installThumbnail'
+import { PreviewExport } from '../boards/PreviewExport'
 import { EditorCodeDialog } from '../components/EditorCodeDialog'
 import { Icon } from '../components/Icon'
 import { CanvasSkeleton, ResourcesSkeleton, useReveal } from '../components/Skeleton'
@@ -96,6 +97,8 @@ const VIEWER_OVERRIDES: TLUiOverrides = {
 	tools: (_editor, tools) => ({ hand: tools.hand, select: { ...tools.select, readonlyOk: true } }),
 	actions: (_editor, actions) => Object.fromEntries(Object.entries(actions).filter(([id]) => id !== 'toggle-grid' && id !== 'select-all')),
 }
+
+const ROOM_OPTIONS = { ...CANVAS_OPTIONS, exportProvider: PreviewExport }
 
 type AccessState = 'checking' | 'viewer' | 'editor'
 
@@ -470,7 +473,7 @@ function CanvasRoom({
 							store={store}
 							assetUrls={TLDRAW_ASSET_URLS}
 							components={mode === 'portal' ? (isEditor ? TEACHER_COMPONENTS : canEdit ? OWNER_COMPONENTS : STUDENT_COMPONENTS) : XP_CANVAS_COMPONENTS}
-							options={CANVAS_OPTIONS}
+							options={ROOM_OPTIONS}
 							overrides={isEditor ? undefined : canEdit ? OWNER_OVERRIDES : VIEWER_OVERRIDES}
 							initialState={canEdit ? 'select' : 'hand'}
 							shapeUtils={CANVAS_SHAPE_UTILS}
