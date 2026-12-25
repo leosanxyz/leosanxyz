@@ -87,7 +87,8 @@ const TEACHER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, SharePanel: null, OnTheCan
 const STUDENT_COMPONENTS = { ...XP_CANVAS_COMPONENTS, Toolbar: StudentToolbar, UserPresenceEditor: null, SharePanel: null }
 const OWNER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, UserPresenceEditor: null, SharePanel: null }
 
-const CANVAS_OPTIONS = { camera: { wheelBehavior: 'zoom' as const } }
+// tldraw re-renders zoom-dependent styles once per gesture only on pages with more shapes than this. A class canvas has fewer.
+const CANVAS_OPTIONS = { camera: { wheelBehavior: 'zoom' as const }, debouncedZoomThreshold: 0 }
 // In a personal canvas the student draws, but files go to the teacher's library, so there is no image tool.
 const OWNER_OVERRIDES: TLUiOverrides = {
 	tools: (_editor, tools) => Object.fromEntries(Object.entries(tools).filter(([id]) => id !== 'asset')),
