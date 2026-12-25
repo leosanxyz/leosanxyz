@@ -1,10 +1,12 @@
 import { createRequire } from 'node:module'
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
 import { readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { CanvasEnv } from './access'
-import { handlePortalRequest } from './portal'
 import { hashToken } from './portalAuth'
+import worker from './worker'
+
+vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
 
 type Value = string | number | null
 
@@ -34,10 +36,10 @@ it('shares a canvas with everyone in the same number of trips, and refuses who d
 		} as unknown as CanvasEnv
 		const share = async (grants: { kind: string; subjectId: string }[]) => {
 			trips = 0
-			const response = await handlePortalRequest(new Request('https://canvas.test/api/portal/boards/principal/access', {
+			const response = await worker.fetch(new Request('https://canvas.test/api/portal/boards/principal/access', {
 				method: 'PUT', body: JSON.stringify({ grants }),
 				headers: { origin: 'https://canvas.test', cookie: `__Host-xp_portal=${token}`, 'content-type': 'application/json' },
-			}), env)
+			}), env, {} as ExecutionContext)
 			return { status: response.status, trips, saved: db.prepare('SELECT COUNT(*) AS n FROM board_grants').get().n }
 		}
 		const person = (subjectId: string) => ({ kind: 'user', subjectId }), group = { kind: 'group', subjectId: 'grupo' }
