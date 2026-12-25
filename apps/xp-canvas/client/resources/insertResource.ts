@@ -2,6 +2,12 @@ import { AssetRecordType, createShapeId, type Editor, type TLImageAsset, type TL
 import { insertEmoji } from '../emojis/insertEmoji'
 import { type Resource } from '../../shared/resources'
 
+/** Big images start at 640 on their longest side. */
+export function insertedSize({ w, h }: { w: number; h: number }) {
+	const scale = Math.min(1, 640 / Math.max(w, h))
+	return { w: w * scale, h: h * scale }
+}
+
 export function insertResource(editor: Editor, resource: Resource, point?: VecLike) {
 	if (editor.getIsReadonly()) throw new Error('Necesitas acceso de edición.')
 	const center = point ?? editor.getViewportPageBounds().center
@@ -22,8 +28,7 @@ export function insertResource(editor: Editor, resource: Resource, point?: VecLi
 				const asset = editor.getAsset(assetId)!
 				editor.updateAssets([{ id: assetId, type: asset.type, meta: { ...asset.meta, previewSrc: resource.previewSrc } }])
 			}
-			const scale = Math.min(1, 640 / Math.max(resource.w, resource.h))
-			const w = resource.w * scale, h = resource.h * scale
+			const { w, h } = insertedSize(resource)
 			editor.createShape({ id, type: resource.kind, x: center.x - w / 2, y: center.y - h / 2,
 				props: { w, h, assetId, ...(resource.kind === 'video' ? { autoplay: false, playing: false } : {}) },
 				meta: { resourceId: resource.id },
