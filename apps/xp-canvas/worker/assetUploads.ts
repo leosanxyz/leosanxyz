@@ -169,7 +169,8 @@ export async function handleAssetDownload(request: IRequest, env: CanvasEnv, ctx
 	if (!object) return error(404, 'File not found')
 	const headers = new Headers()
 	object.writeHttpMetadata(headers)
-	headers.set('cache-control', privateAsset ? 'private, no-store' : 'public, max-age=31536000, immutable')
+	// In the portal the browser keeps the file but must ask before each use, so losing access still blocks it.
+	headers.set('cache-control', privateAsset ? 'private, no-cache' : 'public, max-age=31536000, immutable')
 	headers.set('etag', object.httpEtag)
 	headers.set('accept-ranges', 'bytes')
 	headers.set('last-modified', object.uploaded.toUTCString())

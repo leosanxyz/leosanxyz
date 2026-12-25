@@ -54,9 +54,14 @@ export async function handleThumbnail(request: IRequest, env: CanvasEnv) {
 	if (request.method === 'GET') {
 		const image = await env.TLDRAW_BUCKET.get(key)
 		if (!image) return new Response(null, { status: 404 })
+		const headers = { etag: image.httpEtag, 'cache-control': portalEnabled(env) ? 'private, no-cache' : 'public, max-age=60' }
+		if (request.headers.get('if-none-match')?.replace(/^W\//, '') === image.httpEtag) {
+			await image.body.cancel()
+			return new Response(null, { status: 304, headers })
+		}
 		// Agent-drawn canvases may carry a server-made SVG until a browser saves the PNG preview.
 		const svg = image.httpMetadata?.contentType === 'image/svg+xml'
-		return new Response(image.body, { headers: { 'content-type': svg ? 'image/svg+xml' : 'image/png', 'cache-control': portalEnabled(env) ? 'private, no-store' : 'public, max-age=60', 'x-content-type-options': 'nosniff', ...(svg ? { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" } : {}) } })
+		return new Response(image.body, { headers: { ...headers, 'content-type': svg ? 'image/svg+xml' : 'image/png', 'x-content-type-options': 'nosniff', ...(svg ? { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" } : {}) } })
 	}
 	// portalGate already let through only the teacher or the owner of a personal canvas.
 	if (!isSameOrigin(request) || !(await requestCanEdit(request, env) || board.ownerId && portalEnabled(env))) return new Response(null, { status: 403 })

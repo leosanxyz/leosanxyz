@@ -358,7 +358,7 @@ try {
 	await viewer.evaluate(() => { window.__xpCanvasEditor.stopFollowingUser() })
 
 	const visibleAsset = await student.request.get(`/api/uploads/${uploadId}`)
-	assert.equal(visibleAsset.status(), 200); assert.equal(visibleAsset.headers()['cache-control'], 'private, no-store'); assert.deepEqual(await visibleAsset.body(), png)
+	assert.equal(visibleAsset.status(), 200); assert.equal(visibleAsset.headers()['cache-control'], 'private, no-cache'); assert.deepEqual(await visibleAsset.body(), png)
 	assert.equal((await student.request.head(`/api/uploads/${uploadId}`)).status(), 200)
 	assert.equal((await student.request.get(`/api/uploads/${uploadId}`, { headers: { range: 'bytes=0-7' } })).status(), 206)
 	assert.equal((await student.request.get(`/api/uploads/${unplacedId}`)).status(), 404)

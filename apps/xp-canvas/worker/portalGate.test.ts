@@ -43,4 +43,17 @@ describe('production portal boundary', () => {
 		expect(await canReadBoard(session, 'principal', env)).toBe(false)
 		expect(await allowedBoardIds(session, env)).toEqual(new Set())
 	})
+	it('forgets the class files cached for a session that is no longer valid, without touching the cookie', async () => {
+		vi.stubEnv('DEV', false)
+		const row = { id: 'student', username: 'A001', name: 'Ana', role: 'student', must_change: 0, version: 1, group_id: null, completed_at: 1, expires_at: Date.now() + 60_000 }
+		const first = vi.fn().mockResolvedValue(null)
+		const env = { ACCESS_MODE: 'portal', PORTAL_DB: { prepare: () => ({ bind: () => ({ first }) }) } } as unknown as CanvasEnv
+		const session = (cookie?: string) => worker.fetch(new Request('https://canvas.test/api/portal/session', cookie ? { headers: { cookie } } : {}), env, ctx)
+		const expired = await session(`__Host-xp_portal=${'a'.repeat(64)}`)
+		expect([expired.headers.get('clear-site-data'), expired.headers.get('set-cookie'), await expired.json()]).toEqual(['"cache"', null, { mode: 'portal', user: null }])
+		expect((await session()).headers.get('clear-site-data')).toBeNull()
+		first.mockResolvedValue(row)
+		const valid = await session(`__Host-xp_portal=${'b'.repeat(64)}`)
+		expect([valid.headers.get('clear-site-data'), valid.headers.get('set-cookie')]).toEqual([null, null])
+	})
 })
