@@ -16,8 +16,10 @@ function sectionsOf(editor: Editor) {
 		// Reading rich text is the expensive part; cached per shape, a pencil stroke only re-reads the stroke.
 		const titles = editor.store.createComputedCache<string | null, TLShape>('obs section title', (shape) =>
 			TITLED.has(shape.type) ? sectionTitle(editor.getShapeUtil(shape).getText(shape)) : null)
-		sections = computed('obs sections', () => findSections(editor.getCurrentPageShapes()
-			.filter((shape) => shape.type === 'geo' || shape.type === 'frame' || titles.get(shape.id))
+		// Listening only to the types that can be a block or a title: a pencil stroke changes neither.
+		const candidates = [...TITLED].map((type) => editor.store.query.records('shape', () => ({ type: { eq: type as TLShape['type'] } })))
+		sections = computed('obs sections', () => findSections(candidates.flatMap((shapes) => shapes.get())
+			.filter((shape) => editor.getAncestorPageId(shape) === editor.getCurrentPageId() && (shape.type === 'geo' || shape.type === 'frame' || titles.get(shape.id)))
 			.map((shape) => ({ id: shape.id, type: shape.type, title: titles.get(shape.id) ?? null, bounds: editor.getShapePageBounds(shape) ?? { x: 0, y: 0, w: 0, h: 0 } }))))
 		sectionCache.set(editor, sections)
 	}
