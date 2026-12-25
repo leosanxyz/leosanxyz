@@ -85,7 +85,7 @@ try {
 	let response = await bet('Dana', { outcome: 1, stake: 80, reason: 'El rombo no tiene salida si no hay llave.' })
 	assert.equal(response.status(), 409, 'nobody bets on a draft')
 	assert.match((await response.json()).error, /sella/)
-	await page.evaluate((id) => window.__xpCanvasEditor.updateShape({ id, type: 'capsule', props: { status: 'sealed' } }), capsuleId)
+	await page.evaluate((id) => { window.__xpCanvasEditor.updateShape({ id, type: 'capsule', props: { status: 'sealed' } }) }, capsuleId)
 	await wait(300)
 	const shape = () => page.evaluate((id) => window.__xpCanvasEditor.getShape(id).props, capsuleId)
 
@@ -131,7 +131,7 @@ try {
 
 	// A la hora de clase nadie puede apostar; Leo sortea y premia.
 	assert.equal((await teacher.request.post(endpoint, { data: { action: 'capsule-resolve', shapeId: capsuleId, winner: 5 } })).status(), 400, 'the validator rejects an outcome that cannot exist')
-	await page.evaluate((id) => window.__xpCanvasEditor.updateShape({ id, type: 'capsule', props: { opensAt: Date.now() - 1000 } }), capsuleId)
+	await page.evaluate((id) => { window.__xpCanvasEditor.updateShape({ id, type: 'capsule', props: { opensAt: Date.now() - 1000 } }) }, capsuleId)
 	await wait(300)
 	response = await bet('Sofi', { outcome: 1, stake: 10, reason: 'tarde' })
 	assert.equal(response.status(), 409)
