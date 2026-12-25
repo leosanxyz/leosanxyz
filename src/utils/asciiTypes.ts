@@ -14,3 +14,13 @@ export interface AsciiAnimationData {
   palette: [number, number, number][];
   frames: AsciiFrameData[];
 }
+
+export interface AsciiFrame {
+  luma: Uint8Array;
+  color: Uint8Array;
+}
+
+/** La animación ya decodificada en el navegador. `frames` crece mientras se descarga. */
+export interface AsciiPlayback extends Omit<AsciiAnimationData, 'frames'> {
+  frames: AsciiFrame[];
+}
