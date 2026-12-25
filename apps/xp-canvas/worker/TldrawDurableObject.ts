@@ -168,9 +168,8 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 	async questionInteraction(roomId: string, tokenHash: string, command: QuestionCommand | null) {
 		const denied = (status: number, message: string) => ({ status, body: { error: message } })
 		if (!portalEnabled(this.env)) return denied(403, 'Interacción no disponible.')
-		const session = await sessionByHash(tokenHash, this.env)
-		const board = await readBoard(this.env, roomId)
-		if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, roomId, this.env)) return denied(403, 'No tienes acceso a este canvas.')
+		const [session, board] = await Promise.all([sessionByHash(tokenHash, this.env, roomId), readBoard(this.env, roomId)])
+		if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, roomId, this.env, board)) return denied(403, 'No tienes acceso a este canvas.')
 		const room = this.getOrCreateRoom(), user = session.user
 		if (!command) { this.broadcastQuestionPermissions(); return { status: 200, body: this.questionPermissions(user) } }
 		// Points, cards and letters belong to class. A student could otherwise build a free gachapon in their own canvas.
@@ -447,9 +446,9 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 		let portal: SocketAttachment['portal']
 		if (portalEnabled(this.env)) {
 			const tokenHash = request.headers.get(PORTAL_IDENTITY_HEADER) ?? ''
-			const session = await sessionByHash(tokenHash, this.env)
-			const board = await readBoard(this.env, request.params.roomId)
-			if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, board.id, this.env)) return error(403, 'Access denied')
+			const { roomId } = request.params
+			const [session, board] = await Promise.all([sessionByHash(tokenHash, this.env, roomId), readBoard(this.env, roomId)])
+			if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, roomId, this.env, board)) return error(403, 'Access denied')
 			portal = { tokenHash, roomId: board.id, user: session.user, ownerId: board.ownerId }
 		}
 		// Initialize before accepting this socket so it is not mistaken for a half-restored

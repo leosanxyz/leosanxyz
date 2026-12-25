@@ -13,6 +13,19 @@ export async function readBoard(env: CanvasEnv, id: string): Promise<Board | nul
 	return response.ok ? response.json<Board>() : null
 }
 
+const requestBoards = new WeakMap<Headers, { id: string; board: Promise<Board | null> }>()
+/** `readBoard` once per request: it starts together with the session, and whoever asks later gets the same answer. */
+export function requestBoard(request: Request, env: CanvasEnv, id: string) {
+	let read = requestBoards.get(request.headers)
+	if (read?.id !== id) {
+		read = { id, board: readBoard(env, id) }
+		// Nobody may be waiting yet when it fails; whoever asks for it still sees the error.
+		read.board.catch(() => {})
+		requestBoards.set(request.headers, read)
+	}
+	return read.board
+}
+
 export async function handleLibraryRequest(request: IRequest, env: CanvasEnv) {
 	if (!(await requestCanEdit(request, env)) || (request.method !== 'GET' && !isSameOrigin(request))) {
 		return Response.json({ error: 'Necesitas acceso de edición.' }, { status: 403 })
@@ -39,7 +52,7 @@ export function patchAffectsAccess(body: string | undefined) {
 }
 
 export async function handleBoardRequest(request: IRequest, env: CanvasEnv) {
-	const board = await readBoard(env, request.params.boardId)
+	const board = await requestBoard(request, env, request.params.boardId)
 	const role = portalEnabled(env) ? (await getPortalSession(request, env))?.user.role : undefined
 	if (!board || !boardOpenFor(board, role)) return Response.json({ error: 'Este canvas no está disponible.' }, { status: 404 })
 	return Response.json(board, { headers: { 'cache-control': 'no-store' } })
@@ -47,7 +60,7 @@ export async function handleBoardRequest(request: IRequest, env: CanvasEnv) {
 
 export async function handleThumbnail(request: IRequest, env: CanvasEnv) {
 	const id = request.params.boardId
-	const board = await readBoard(env, id)
+	const board = await requestBoard(request, env, id)
 	// A trashed personal canvas keeps its preview for the owner's trash and the teacher's view of the student.
 	if (!board || board.trashedAt && !board.ownerId) return new Response(null, { status: 404 })
 	const key = `boards/${id}/thumbnail.png`

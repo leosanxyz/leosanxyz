@@ -1,6 +1,7 @@
 import type { CanvasEnv } from './access'
 import type { PortalUser } from '../shared/portal'
-import { readBoard } from './boards'
+import { readBoard, requestBoard } from './boards'
+import { type Board, isBoardId } from '../shared/boards'
 import { scrypt } from 'node:crypto'
 
 const encoder = new TextEncoder()
@@ -24,6 +25,8 @@ export interface AuthSession {
 	tokenHash: string
 	expiresAt: number
 	passCompleted: boolean
+	/** The canvas this session was read for, and whether it is shared with them. Any other canvas needs its own query. */
+	canvas?: { id: string; shared: boolean }
 }
 
 export function portalEnabled(env: CanvasEnv) { return env.ACCESS_MODE === 'portal' }
@@ -79,19 +82,35 @@ function readToken(request: Request) {
 	const name = cookieName(request)
 	return request.headers.get('cookie')?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? ''
 }
-export async function sessionByHash(tokenHash: string, env: CanvasEnv): Promise<AuthSession | null> {
-	const row = await portalDb(env).prepare(`SELECT u.*, s.expires_at, p.completed_at FROM sessions s JOIN users u ON u.id = s.user_id
+export async function sessionByHash(tokenHash: string, env: CanvasEnv, boardId?: string): Promise<AuthSession | null> {
+	// Each query to D1 is a trip to its region, so the session also answers whether `boardId` is shared with them.
+	const row = await portalDb(env).prepare(`SELECT u.*, s.expires_at, p.completed_at, EXISTS (SELECT 1 FROM board_grants WHERE board_id = ?
+			AND ((kind = 'user' AND subject_id = u.id) OR (kind = 'group' AND subject_id = u.group_id))) AS shared
+		FROM sessions s JOIN users u ON u.id = s.user_id
 		LEFT JOIN student_passes p ON p.user_id = u.id
-		WHERE s.token_hash = ? AND s.expires_at > ? AND s.user_version = u.version AND u.disabled = 0`).bind(tokenHash, Date.now()).first<UserRow & { expires_at: number; completed_at: number | null }>()
-	return row ? { user: publicUser(row), groupId: row.group_id, version: row.version, tokenHash, expiresAt: row.expires_at, passCompleted: row.completed_at != null } : null
+		WHERE s.token_hash = ? AND s.expires_at > ? AND s.user_version = u.version AND u.disabled = 0`).bind(boardId ?? '', tokenHash, Date.now()).first<UserRow & { expires_at: number; completed_at: number | null; shared: number }>()
+	return row ? { user: publicUser(row), groupId: row.group_id, version: row.version, tokenHash, expiresAt: row.expires_at, passCompleted: row.completed_at != null, ...boardId && { canvas: { id: boardId, shared: Boolean(row.shared) } } } : null
 }
-const requestSessions = new WeakMap<Request, Promise<AuthSession | null>>()
+/** The canvas a request is about: the one in its address or, for a file, the one whose page shows it. */
+function requestedBoard(request: Request) {
+	const { pathname, searchParams } = new URL(request.url)
+	let id = /^\/api\/(?:boards|connect)\/([^/]+)/.exec(pathname)?.[1] ?? null
+	if (pathname.startsWith('/api/uploads/')) {
+		id = searchParams.get('boardId')
+		try { id ??= /^\/board\/([^/]+)/.exec(new URL(request.headers.get('referer') ?? '').pathname)?.[1] ?? null } catch { /* Direct download. */ }
+	}
+	return id && isBoardId(id) ? id : undefined
+}
+// The router hands each route a wrapped request, but always with the same headers.
+const requestSessions = new WeakMap<Headers, Promise<AuthSession | null>>()
 export function getPortalSession(request: Request, env: CanvasEnv) {
-	let session = requestSessions.get(request)
+	let session = requestSessions.get(request.headers)
 	if (!session) {
-		const token = readToken(request)
-		session = /^[a-f0-9]{64}$/.test(token) ? hashToken(token).then((hash) => sessionByHash(hash, env)) : Promise.resolve(null)
-		requestSessions.set(request, session)
+		const token = readToken(request), boardId = requestedBoard(request), signed = /^[a-f0-9]{64}$/.test(token)
+		session = signed ? hashToken(token).then((hash) => sessionByHash(hash, env, boardId)) : Promise.resolve(null)
+		// Whoever reads a canvas or one of its files also needs its record: both travel together.
+		if (signed && boardId && request.method === 'GET' && !request.url.includes('/interactions')) void requestBoard(request, env, boardId)
+		requestSessions.set(request.headers, session)
 	}
 	return session
 }
@@ -107,14 +126,14 @@ export async function allowedBoardIds(session: AuthSession, env: CanvasEnv) {
 		.bind(session.user.id, session.groupId ?? '').all<{ board_id: string }>()
 	return new Set(results.map((row) => row.board_id))
 }
-export async function canReadBoard(session: AuthSession | null, boardId: string, env: CanvasEnv) {
+export async function canReadBoard(session: AuthSession | null, boardId: string, env: CanvasEnv, board?: Board | null | Promise<Board | null>) {
 	if (!session || session.user.mustChangePassword) return false
 	if (session.user.role === 'teacher') return true
 	if (!session.passCompleted) return false
-	if (await portalDb(env).prepare(`SELECT 1 FROM board_grants WHERE board_id = ? AND ((kind = 'user' AND subject_id = ?) OR (kind = 'group' AND subject_id = ?)) LIMIT 1`)
+	if (session.canvas?.id === boardId ? session.canvas.shared : await portalDb(env).prepare(`SELECT 1 FROM board_grants WHERE board_id = ? AND ((kind = 'user' AND subject_id = ?) OR (kind = 'group' AND subject_id = ?)) LIMIT 1`)
 		.bind(boardId, session.user.id, session.groupId ?? '').first()) return true
 	// A student's personal canvas is readable by its owner (and the teacher, above).
-	return (await readBoard(env, boardId))?.ownerId === session.user.id
+	return (await (board === undefined ? readBoard(env, boardId) : board))?.ownerId === session.user.id
 }
 export async function loginAllowed(request: Request, username: string, env: CanvasEnv) {
 	const db = portalDb(env), now = Date.now(), window = Math.floor(now / LOGIN_WINDOW) * LOGIN_WINDOW
