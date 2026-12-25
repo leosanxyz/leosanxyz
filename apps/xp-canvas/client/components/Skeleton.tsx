@@ -76,9 +76,20 @@ export function PageSkeleton({ children, className, leaveDelay = 0, hold, label 
 	useLayoutEffect(() => {
 		const element = ref.current
 		// Layout cleanups run while the shape is still in the document, before the content takes its place.
-		return () => { if (element?.isConnected) leave(element, leaveDelay, holdRef.current) }
+		return () => {
+			if (!element) return
+			if (element.isConnected) leave(element, leaveDelay, holdRef.current)
+			stopShimmer(element)
+		}
 	}, [leaveDelay])
 	return <div ref={ref} className={className}><Skeleton loading label={label}>{children}</Skeleton></div>
+}
+
+/** Skullet's shimmer never ends, and the browser keeps animating a shape after it leaves the page. */
+function stopShimmer(element: HTMLElement) {
+	const animations = element.getAnimations({ subtree: true })
+	for (const layer of element.querySelectorAll('[skullet-layer]')) animations.push(...layer.shadowRoot?.getAnimations() ?? [])
+	for (const animation of animations) animation.cancel()
 }
 
 // Longest a shape waits in front of content that is still preparing itself.
