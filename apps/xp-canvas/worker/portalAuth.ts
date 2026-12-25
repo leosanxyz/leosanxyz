@@ -54,7 +54,7 @@ export async function constantMatch(a: string, b: string) {
 }
 async function passwordDigest(password: string, salt: string, env: CanvasEnv) {
 	if (!env.PORTAL_PASSWORD_PEPPER || env.PORTAL_PASSWORD_PEPPER.length < 32) throw new Error('Configure a random PORTAL_PASSWORD_PEPPER of at least 32 characters')
-	const derived = await new Promise<Uint8Array>((resolve, reject) => {
+	const derived = await new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
 		scrypt(password, fromHex(salt), 32, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: 32 * 1024 * 1024 }, (error, result) => error ? reject(error) : resolve(new Uint8Array(result)))
 	})
 	const pepper = await crypto.subtle.importKey('raw', encoder.encode(env.PORTAL_PASSWORD_PEPPER), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
