@@ -30,6 +30,7 @@ import { installFingerInput } from '../ipad/installFingerInput'
 import { installInputDiagnostic } from '../ipad/installInputDiagnostic'
 import { IMAGE_TYPES, VIDEO_TYPES } from '../../shared/resources'
 import { CANVAS_SHAPE_UTILS } from '../resources/ResourceShapeUtil'
+import { IncomingImages, showIncoming } from '../resources/IncomingImages'
 import { insertResource } from '../resources/insertResource'
 import { restoreVideoPosters } from '../resources/restoreVideoPosters'
 import { uploadLibraryFile } from '../resources/files'
@@ -91,7 +92,7 @@ const TLDRAW_ASSET_URLS = {
 // tldraw draws no shape until it has its handwriting font, and only asks for it once the document has arrived.
 preload(`${getDefaultCdnBaseUrl()}/fonts/Shantell_Sans-Informal_Regular.woff2`, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
 
-function TeacherOnTheCanvas() { return <><ObsLiveBorder /><ObsChapters /></> }
+function TeacherOnTheCanvas() { return <><IncomingImages /><ObsLiveBorder /><ObsChapters /></> }
 const TEACHER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, SharePanel: null, OnTheCanvas: TeacherOnTheCanvas }
 const STUDENT_COMPONENTS = { ...XP_CANVAS_COMPONENTS, Canvas: WatchingCanvas, Toolbar: StudentToolbar, UserPresenceEditor: null, SharePanel: null }
 const OWNER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, UserPresenceEditor: null, SharePanel: null }
@@ -387,14 +388,21 @@ function CanvasRoom({
 		nextEditor.registerExternalContentHandler('files', async ({ files, point }) => {
 			if (files.length > 20) { setNotice('Sube hasta 20 archivos a la vez.'); return }
 			const center = point ?? nextEditor.getViewportPageBounds().center
-			for (const [index, file] of files.entries()) {
+			const arriving = files.map((file, index) => {
+				const point = { x: center.x + index * 24, y: center.y + index * 24 }
+				return { file, point, preview: showIncoming(nextEditor, file, point) }
+			})
+			for (const { file, point, preview } of arriving) {
 				setNotice(`Guardando ${file.name}…`)
 				try {
 					const resource = await uploadLibraryFile(file)
-					if (nextEditor.isDisposed) return
-					insertResource(nextEditor, resource, { x: center.x + index * 24, y: center.y + index * 24 })
+					if (nextEditor.isDisposed) { for (const { preview } of arriving) preview.remove(); return }
+					preview.landed(insertResource(nextEditor, resource, point))
 					setNotice('Archivo añadido al lienzo y a Recursos')
-				} catch (cause) { setNotice(cause instanceof Error ? cause.message : 'No pude guardar el archivo.') }
+				} catch (cause) {
+					preview.remove()
+					setNotice(cause instanceof Error ? cause.message : 'No pude guardar el archivo.')
+				}
 			}
 		})
 	}, [isEditor, canEdit, authRequired, user?.id, user?.name])
