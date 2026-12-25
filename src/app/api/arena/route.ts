@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { toCardSizedGif } from '@/utils/arenaGif';
 
 const ARENA_API_BASE_URL = 'https://api.are.na/v3';
 const ARENA_ACCESS_TOKEN = process.env.ARENA_ACCESS_TOKEN;
@@ -33,15 +34,6 @@ type ArenaBlock = {
 type ArenaContentsResponse = {
   data?: ArenaBlock[];
 };
-
-function shuffleUrls(urls: string[]) {
-  const shuffledUrls = [...urls];
-  for (let i = shuffledUrls.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffledUrls[i], shuffledUrls[j]] = [shuffledUrls[j], shuffledUrls[i]];
-  }
-  return shuffledUrls;
-}
 
 function getArenaImageUrl(block: ArenaBlock): string | undefined {
   // Prefer Are.na's pre-sized CDN variants (400–800px) so 250px screensaver cards load fast and sharp
@@ -105,9 +97,22 @@ function extractUniqueImageUrls(allPagesData: ArenaContentsResponse[]) {
         (pageData.data ?? [])
           .map(getArenaImageUrl)
           .filter((url): url is string => Boolean(url))
+          .map(toCardSizedGif)
       )
     )
   );
+}
+
+// Se guarda en la CDN y cada navegador la baraja, así nadie espera a Are.na en cada visita.
+// Una lista vacía no se guarda, para que el siguiente intento vuelva a preguntar.
+function imagesResponse(images: string[]) {
+  return NextResponse.json({ images }, {
+    headers: {
+      'Cache-Control': images.length > 0
+        ? 'public, max-age=0, s-maxage=600, stale-while-revalidate=86400'
+        : 'no-store',
+    },
+  });
 }
 
 export async function GET() {
@@ -118,21 +123,16 @@ export async function GET() {
         fetchArenaRandomSearchPage(index + 1, seed)
       );
       const premiumPagesData = await Promise.all(premiumPagePromises);
-      const premiumImageUrls = extractUniqueImageUrls(premiumPagesData);
-
-      return NextResponse.json({ images: shuffleUrls(premiumImageUrls) });
+      return imagesResponse(extractUniqueImageUrls(premiumPagesData));
     }
 
     const fallbackPagePromises = Array.from({ length: FALLBACK_TOTAL_PAGES }, (_, index) =>
       fetchArenaPage(index + 1)
     );
     const fallbackPagesData = await Promise.all(fallbackPagePromises);
-    const fallbackImageUrls = extractUniqueImageUrls(fallbackPagesData);
-
-    const shuffledUrls = shuffleUrls(fallbackImageUrls);
-    return NextResponse.json({ images: shuffledUrls });
+    return imagesResponse(extractUniqueImageUrls(fallbackPagesData));
   } catch (error) {
     console.error('Error fetching Are.na images:', error);
-    return NextResponse.json({ images: [], error: 'Failed to fetch images' }, { status: 500 });
+    return NextResponse.json({ images: [], error: 'Failed to fetch images' }, { status: 500, headers: { 'Cache-Control': 'no-store' } });
   }
 }

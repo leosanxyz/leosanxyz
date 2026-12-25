@@ -1,17 +1,13 @@
 "use client";
+import { createGlyphRenderer } from "@/utils/glyphRenderer";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { AsciiAnimationData } from "@/utils/asciiTypes";
+import type { AsciiFrame, AsciiPlayback } from "@/utils/asciiTypes";
 
 interface AsciiAnimationProps {
   darkMode: boolean;
-  asciiData?: AsciiAnimationData | null;
+  asciiData?: AsciiPlayback | null;
   hasGif?: boolean;
   postTitle?: string;
-}
-
-interface DecodedFrame {
-  luma: Uint8Array;
-  color: Uint8Array;
 }
 
 interface Wave {
@@ -53,15 +49,6 @@ const FALLBACK_ART: string[][] = [
     "         d  b         ",
   ],
 ];
-
-function decodeBase64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   const rn = r / 255;
@@ -134,11 +121,11 @@ function buildFallbackData(): {
   rows: number;
   frameDelay: number;
   palette: [number, number, number][];
-  frames: DecodedFrame[];
+  frames: AsciiFrame[];
 } {
   const rows = FALLBACK_ART[0].length;
   const cols = FALLBACK_ART[0][0].length;
-  const frames: DecodedFrame[] = FALLBACK_ART.map((lines) => {
+  const frames: AsciiFrame[] = FALLBACK_ART.map((lines) => {
     const luma = new Uint8Array(cols * rows);
     const color = new Uint8Array(cols * rows);
     for (let r = 0; r < rows; r++) {
@@ -168,8 +155,10 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [contextRestores, setContextRestores] = useState(0);
   const darkModeRef = useRef(darkMode);
   darkModeRef.current = darkMode;
+  const redrawRef = useRef<(() => void) | null>(null);
 
   const waitingForGif = hasGif && asciiData === undefined;
 
@@ -178,22 +167,33 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
     if (!asciiData || asciiData.frames.length === 0) {
       return buildFallbackData();
     }
-    return {
-      cols: asciiData.cols,
-      rows: asciiData.rows,
-      frameDelay: asciiData.frameDelay,
-      palette: asciiData.palette,
-      frames: asciiData.frames.map((frame) => ({
-        luma: decodeBase64ToBytes(frame.luma),
-        color: decodeBase64ToBytes(frame.color),
-      })),
-    };
+    return asciiData;
   }, [asciiData, waitingForGif]);
+
+  // La GPU puede reiniciarse (al suspender el equipo, por ejemplo): se vuelve a preparar el canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const allowRestore = (event: Event) => event.preventDefault();
+    const handleRestored = () => setContextRestores((restores) => restores + 1);
+    canvas.addEventListener("webglcontextlost", allowRestore);
+    canvas.addEventListener("webglcontextrestored", handleRestored);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", allowRestore);
+      canvas.removeEventListener("webglcontextrestored", handleRestored);
+      // El navegador admite unos 16 contextos vivos: se suelta al cerrar el post, no al reusar el canvas
+      window.setTimeout(() => {
+        if (canvas.isConnected) return;
+        canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+      });
+    };
+  }, []);
 
   const themePaletteRef = useRef<[number, number, number, number][]>([]);
   useEffect(() => {
     if (!decoded) return;
     themePaletteRef.current = buildThemePalette(decoded.palette, darkMode);
+    redrawRef.current?.();
   }, [decoded, darkMode]);
 
   useEffect(() => {
@@ -243,11 +243,19 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
     canvas.style.width = `${canvasW}px`;
     canvas.style.height = `${canvasH}px`;
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
     const baseFont = `500 ${fontSize.toFixed(2)}px "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`;
     const boldFont = `700 ${fontSize.toFixed(2)}px "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`;
+
+    const glyphs = createGlyphRenderer(canvas, {
+      glyphs: ASCII_RAMP,
+      regularFont: baseFont,
+      boldFont,
+      cellHeight: cellH,
+      dpr,
+      capacity: count,
+    });
+    const ctx = glyphs ? null : canvas.getContext("2d");
+    if (!glyphs && !ctx) return;
 
     // Precompute rest positions for every cell
     const baseX = new Float32Array(count);
@@ -279,6 +287,7 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
     let mouseVy = 0;
     let pointerStrength = 0;
     const waves: Wave[] = [];
+    let settled = true;
 
     const magnetRadius = Math.max(88, Math.min(132, gridW * 0.25));
     const magnetRadiusSq = magnetRadius * magnetRadius;
@@ -305,6 +314,7 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
       mouseVx = 0;
       mouseVy = 0;
       pointerActive = true;
+      disturb();
     };
 
     const handlePointerMove = (e: PointerEvent) => {
@@ -317,12 +327,14 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
       }
       targetMouseX = p.x;
       targetMouseY = p.y;
+      disturb();
     };
 
     const handlePointerLeave = () => {
       pointerActive = false;
       mouseVx = 0;
       mouseVy = 0;
+      disturb();
     };
 
     const handlePointerDown = (e: PointerEvent) => {
@@ -338,6 +350,7 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
         sigma: Math.max(26, gridW * 0.072),
       });
       if (waves.length > 6) waves.shift();
+      disturb();
     };
 
     canvas.addEventListener("pointerenter", handlePointerEnter);
@@ -351,10 +364,30 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
     let frameAcc = 0;
     let lastTs = 0;
     let rafId = 0;
+    let sleepId = 0;
+    let needsDraw = true;
+
+    function wake() {
+      window.clearTimeout(sleepId);
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    }
+
+    function disturb() {
+      settled = false;
+      wake();
+    }
+
+    // Con los resortes quietos (también bajo un puntero que no se mueve) cada refresco pinta
+    // lo mismo hasta el siguiente cuadro del GIF: se duerme hasta entonces.
+    const sleepUntilNextFrame = (delay: number) => {
+      if (frames.length < 2) return;
+      sleepId = window.setTimeout(wake, delay - frameAcc - 12);
+    };
 
     const tick = (ts: number) => {
-      rafId = requestAnimationFrame(tick);
+      rafId = 0;
       if (document.hidden) {
+        rafId = requestAnimationFrame(tick);
         lastTs = ts;
         return;
       }
@@ -364,16 +397,25 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
       lastTs = ts;
       const dt = Math.min(rawDt, 0.033);
       const reducedMotion = reducedMotionQuery.matches;
+      const effectiveDelay = reducedMotion ? Math.max(frameDelay * 2.5, 220) : frameDelay;
 
       // Advance GIF frame
       if (frames.length > 1) {
-        const effectiveDelay = reducedMotion ? Math.max(frameDelay * 2.5, 220) : frameDelay;
-        frameAcc += dt * 1000;
+        frameAcc += Math.min(rawDt * 1000, effectiveDelay * 2);
         while (frameAcc >= effectiveDelay) {
           frameIdx = (frameIdx + 1) % frames.length;
           frameAcc -= effectiveDelay;
+          needsDraw = true;
         }
       }
+
+      const resting = settled;
+      if (!resting) needsDraw = true;
+      if (!needsDraw) {
+        sleepUntilNextFrame(effectiveDelay);
+        return;
+      }
+      needsDraw = false;
 
       // Smooth pointer tracking and velocity for fluid magnetic wake
       const prevMx = mouseX;
@@ -406,8 +448,9 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
       // Update per-cell spring & force simulation
       const hasWaves = waves.length > 0;
       const energyDecay = Math.exp(-9 * dt);
+      let restless = false;
 
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < count && !resting; i++) {
         let fx = 0;
         let fy = 0;
         let nextEnergy = energy[i] * energyDecay;
@@ -474,13 +517,16 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
           }
         }
 
-        energy[i] = Math.min(1.25, nextEnergy);
+        nextEnergy = Math.min(1.25, nextEnergy);
+        if (Math.abs(nextEnergy - energy[i]) > 0.0005) restless = true;
+        energy[i] = nextEnergy;
         waveCrest[i] = crest;
 
         if (!reducedMotion) {
           // Restoring spring + damping
           const ax = fx - springK * ox[i] - springDamping * vx[i];
           const ay = fy - springK * oy[i] - springDamping * vy[i];
+          if (Math.abs(ax) > 2 || Math.abs(ay) > 2 || Math.abs(vx[i]) > 0.2 || Math.abs(vy[i]) > 0.2) restless = true;
           vx[i] += ax * dt;
           vy[i] += ay * dt;
           ox[i] += vx[i] * dt;
@@ -502,6 +548,16 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
         }
       }
 
+      if (!resting) {
+        const pointerStill = pointerActive
+          ? pointerStrength === 1 && Math.hypot(targetMouseX - mouseX, targetMouseY - mouseY) < 0.05
+          : pointerStrength === 0;
+        settled = !restless && pointerStill && !hasWaves;
+      }
+      if (settled && !resting && !pointerActive) {
+        for (const state of [ox, oy, vx, vy, energy, waveCrest]) state.fill(0);
+      }
+
       // Render crisp ASCII grid
       const isDark = darkModeRef.current;
       const palette = themePaletteRef.current;
@@ -509,11 +565,14 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
       const lumaArr = currentFrame.luma;
       const colorArr = currentFrame.color;
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, canvasW, canvasH);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = baseFont;
+      glyphs?.begin(isDark);
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = baseFont;
+      }
 
       const highlightR = isDark ? 255 : 15;
       const highlightG = isDark ? 255 : 23;
@@ -548,10 +607,13 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
 
         const drawX = baseX[i] + ox[i];
         const drawY = baseY[i] + oy[i];
-        ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
+        const energized = e > 0.12 && !reducedMotion;
+        const scale = energized ? 1 + Math.min(0.24, e * 0.12 + crest * 0.18) : 1;
+        glyphs?.add(charIndex, drawX, drawY, scale, energized && crest > 0.42, cr, cg, cb, alpha);
+        if (!ctx) continue;
 
-        if (e > 0.12 && !reducedMotion) {
-          const scale = 1 + Math.min(0.24, e * 0.12 + crest * 0.18);
+        ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
+        if (energized) {
           ctx.save();
           ctx.translate(drawX, drawY);
           ctx.scale(scale, scale);
@@ -562,18 +624,28 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
           ctx.fillText(ch, drawX, drawY);
         }
       }
+
+      if (resting) sleepUntilNextFrame(effectiveDelay);
+      else rafId = requestAnimationFrame(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+    redrawRef.current = () => {
+      needsDraw = true;
+      wake();
+    };
+    wake();
 
     return () => {
+      redrawRef.current = null;
+      window.clearTimeout(sleepId);
       cancelAnimationFrame(rafId);
       canvas.removeEventListener("pointerenter", handlePointerEnter);
       canvas.removeEventListener("pointermove", handlePointerMove);
       canvas.removeEventListener("pointerleave", handlePointerLeave);
       canvas.removeEventListener("pointerdown", handlePointerDown);
+      glyphs?.dispose();
     };
-  }, [decoded, stageSize.width, stageSize.height]);
+  }, [decoded, stageSize.width, stageSize.height, contextRestores]);
 
   return (
     <div

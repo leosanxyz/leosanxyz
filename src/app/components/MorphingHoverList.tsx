@@ -73,6 +73,15 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
     return () => movementAnimationRef.current?.cancel();
   }, []);
 
+  // Repite el toque que alguien hizo antes de que cargara React
+  useEffect(() => {
+    const pressed = document.querySelector<HTMLElement>(".morph-list__link[data-pressed]");
+    if (!pressed) return;
+    pressed.removeAttribute("data-pressed");
+    pressed.removeAttribute("data-loading");
+    pressed.click();
+  }, []);
+
   const selectItem = (index: number, element: HTMLElement) => {
     const nextY = element.offsetTop + element.offsetHeight / 2;
     const indicator = indicatorRef.current;
@@ -156,6 +165,8 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
           style={{
             backgroundColor: displayedShape.color,
             clipPath: displayedShape.clipPath,
+            // En el círculo el giro no se ve, y en el teléfono impedía que la portada descansara.
+            animationPlayState: displayedShape === INDICATOR_SHAPES[0] ? "paused" : undefined,
           }}
         />
       </span>
@@ -184,6 +195,7 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
             className="morph-list__item"
             key={item.id}
             onPointerEnter={(event) => handlePointerEnter(event, index)}
+            onPointerDown={() => onItemHover?.(item)}
             onFocus={(event) => {
               selectItem(index, event.currentTarget);
               onItemHover?.(item);

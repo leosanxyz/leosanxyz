@@ -1,10 +1,20 @@
-@import url('https://fonts.googleapis.com/css2?family=Nothing+You+Could+Do&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
  
 /* Puedes agregar estilos globales personalizados aquí */
+
+/* Para el texto del sitio basta esta versión reducida, tres veces más ligera. Se declara después
+   de allo-font, que queda de respaldo para los caracteres fuera del rango. */
+@font-face {
+  font-family: 'Allo';
+  src: url('./fonts/AlloSitio.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+20-7E, U+A0-FF, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2190, U+2192;
+}
+
 body {
   font-family: 'Allo', system-ui, sans-serif;
 }
@@ -1623,7 +1633,7 @@ body {
 }
 
 .book-stack-label {
-  font-family: 'Nothing You Could Do', 'Segoe Print', 'Comic Sans MS', sans-serif;
+  font-family: var(--font-manuscrita), 'Segoe Print', 'Comic Sans MS', sans-serif;
   font-size: 1.1rem;
   margin-bottom: 24px;
   text-align: center;

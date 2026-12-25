@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback, startTransit
 import Matter from "matter-js";
 import dynamic from 'next/dynamic';
 import { useWindowSize } from '@/hooks';
-import { prefetchArenaImages } from '@/utils/arenaImages';
+import { prefetchArenaImages, prefetchArenaList } from '@/utils/arenaImages';
 import Screensaver from './components/Screensaver';
 import HomeNavigation from './components/HomeNavigation';
 import MorphingHoverList from './components/MorphingHoverList';
@@ -13,7 +13,8 @@ import BookDetail from './components/BookDetail';
 import BookGallery from './components/BookGallery';
 import SiteControls from './components/SiteControls';
 import type { Book } from '@/data/books';
-import type { AsciiAnimationData } from '@/utils/asciiTypes';
+import type { AsciiPlayback } from '@/utils/asciiTypes';
+import { readAsciiAnimation } from '@/utils/readAscii';
 
 // Lazy-load heavy optional components
 const Typewriter = dynamic(() => import('./components/Typewriter'));
@@ -85,15 +86,15 @@ export default function Home() {
   const postRequest = useRef<{ slug: string; controller: AbortController } | null>(null);
   const postCacheRef = useRef<Map<string, CachedPostContent>>(new Map());
   const postInFlightRef = useRef<Map<string, Promise<CachedPostContent>>>(new Map());
-  const asciiCacheRef = useRef<Map<string, AsciiAnimationData | null>>(new Map());
-  const asciiInFlightRef = useRef<Map<string, Promise<AsciiAnimationData | null>>>(new Map());
+  const asciiCacheRef = useRef<Map<string, AsciiPlayback | null>>(new Map());
+  const asciiInFlightRef = useRef<Map<string, Promise<AsciiPlayback | null>>>(new Map());
   const [loadingPostSlug, setLoadingPostSlug] = useState<string | null>(null);
   const [post, setPost] = useState<{
     slug: string;
     content?: string;
     meta?: PostMeta;
     hasGif?: boolean;
-    asciiData?: AsciiAnimationData | null;
+    asciiData?: AsciiPlayback | null;
     error?: string;
   } | null>(null);
   const [exitingView, setExitingView] = useState<'blog' | 'post' | null>(null);
@@ -140,9 +141,7 @@ export default function Home() {
   }, [darkMode]);
 
   useEffect(() => {
-    const timeoutId = window.setTimeout(() => {
-      prefetchArenaImages();
-    }, 250);
+    const timeoutId = window.setTimeout(prefetchArenaList, 250);
 
     return () => {
       window.clearTimeout(timeoutId);
@@ -535,7 +534,7 @@ export default function Home() {
     return promise;
   }, []);
 
-  const fetchAsciiForSlug = useCallback((slug: string): Promise<AsciiAnimationData | null> => {
+  const fetchAsciiForSlug = useCallback((slug: string): Promise<AsciiPlayback | null> => {
     if (asciiCacheRef.current.has(slug)) {
       return Promise.resolve(asciiCacheRef.current.get(slug) ?? null);
     }
@@ -546,8 +545,8 @@ export default function Home() {
     const promise = fetch(`/api/posts/${encodeURIComponent(slug)}/ascii`)
       .then(async (response) => {
         if (!response.ok) return null;
-        const data = await response.json();
-        const ascii = (data.ascii ?? null) as AsciiAnimationData | null;
+        // Si la conexión se corta, queda lo que llegó y la siguiente vez se vuelve a pedir
+        const ascii = await readAsciiAnimation(response, () => asciiCacheRef.current.delete(slug));
         asciiCacheRef.current.set(slug, ascii);
         return ascii;
       })
@@ -873,7 +872,7 @@ export default function Home() {
             <div style={{ position: 'relative' }}>
               {mode === 'home' ? (
                 // Vista Home: Navegación principal
-                screensaver !== 'open' && <HomeNavigation darkMode={darkMode} onNavigate={handleNavClick} />
+                screensaver !== 'open' && <HomeNavigation darkMode={darkMode} onNavigate={handleNavClick} onScreensaverIntent={prefetchArenaImages} />
               ) : mode === 'about' ? (
                 <AboutMe darkMode={darkMode} onGoToBooks={handleGoToBooks} />
               ) : mode === 'blog' ? (
