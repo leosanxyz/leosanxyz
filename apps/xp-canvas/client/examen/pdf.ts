@@ -6,15 +6,17 @@ const latin = (text: string) => text.replace(/[^\n\x20-\x7e\xa0-\xff‘’“”
 const slug = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'alumno'
 
 async function asJpeg(file: ExamFile) {
-	const bitmap = await createImageBitmap(await (await fetch(examFileUrl(file))).blob())
-	const scale = Math.min(1, 1600 / bitmap.width), canvas = document.createElement('canvas')
-	canvas.width = Math.round(bitmap.width * scale)
-	canvas.height = Math.round(bitmap.height * scale)
+	// The page already shows these captures, and it reuses an image it holds; `fetch` would download it again.
+	const image = new Image()
+	image.src = examFileUrl(file)
+	await image.decode()
+	const scale = Math.min(1, 1600 / image.naturalWidth), canvas = document.createElement('canvas')
+	canvas.width = Math.round(image.naturalWidth * scale)
+	canvas.height = Math.round(image.naturalHeight * scale)
 	const context = canvas.getContext('2d')!
 	context.fillStyle = '#fff'
 	context.fillRect(0, 0, canvas.width, canvas.height)
-	context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-	bitmap.close()
+	context.drawImage(image, 0, 0, canvas.width, canvas.height)
 	return { data: canvas.toDataURL('image/jpeg', 0.85), width: canvas.width, height: canvas.height }
 }
 
