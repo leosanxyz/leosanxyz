@@ -1,4 +1,5 @@
-import { useValue, type Editor } from 'tldraw'
+import { useMemo } from 'react'
+import { computed, useValue, type Editor } from 'tldraw'
 import type { PortalUser } from '../../shared/portal'
 import { createUserId, getDefaultUserPresence, TLINSTANCE_ID, type TLInstancePresence, type TLStore, type TLUser } from '@tldraw/tlschema'
 
@@ -23,11 +24,20 @@ export function collectConnectedStudents(peers: Pick<TLInstancePresence, 'userId
 	return [...students.values()].sort((a, b) => a.userName.localeCompare(b.userName, 'es'))
 }
 
-export function useConnectedStudents(editor: Editor | null, user?: PortalUser | null) {
-	return useValue('connected students including self', () => {
+type ConnectedStudent = ReturnType<typeof collectConnectedStudents>[number]
+const sameStudents = (a: ConnectedStudent[], b: ConnectedStudent[]) => a.length === b.length && a.every((student, i) =>
+	student.userId === b[i].userId && student.userName === b[i].userName && student.handRaised === b[i].handRaised)
+
+/** Presence changes with every cursor movement; this list, only when someone enters, leaves or uses their hand. */
+export function connectedStudents(editor: Pick<Editor, 'store' | 'getInstanceState'> | null, user?: PortalUser | null) {
+	return computed('connected students including self', () => {
 		const peers = editor?.store.query.records('instance_presence').get() ?? []
 		return collectConnectedStudents(user?.role === 'student' && editor ? [...peers, {
 			userId: createUserId(user.id), userName: user.name, meta: editor.getInstanceState().meta,
 		}] : peers)
-	}, [editor, user])
+	}, { isEqual: sameStudents })
+}
+
+export function useConnectedStudents(editor: Editor | null, user?: PortalUser | null) {
+	return useValue(useMemo(() => connectedStudents(editor, user), [editor, user]))
 }

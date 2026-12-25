@@ -13,7 +13,8 @@ import { AutoRouter, error, IRequest } from 'itty-router'
 import { type CanvasEnv, editorAuthRequired, INTERNAL_ROLE_HEADER } from './access'
 import { canvasSchema as schema, emptyMailboxes } from './boardSnapshot'
 import { canReadBoard, portalEnabled, PORTAL_IDENTITY_HEADER, sessionByHash } from './portalAuth'
-import { bindPresence, documentReferencesAsset } from './portalPresence'
+import { bindPresence } from './portalPresence'
+import { UploadReferences } from './uploadReferences'
 import { readBoard } from './boards'
 import { boardOpenFor } from '../shared/boards'
 import type { PortalUser } from '../shared/portal'
@@ -51,6 +52,7 @@ function getAttachment(ws: WebSocket): SocketAttachment | null {
 // stay alive at the Cloudflare layer.
 export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 	private room: TLSocketRoom<TLRecord, void> | null = null
+	private uploads: UploadReferences | null = null
 	private gachaBusy = new Set<string>()
 	private capsuleBusy = new Set<string>()
 	private pointsFlush: Promise<void> | null = null
@@ -151,26 +153,27 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 		})
 	}
 
-	private questionPermissions(user: PortalUser): InteractionState {
+	/** `peers` is read once per notice: each one is a socket attachment to decode, and a notice goes to every one of them. */
+	private questionPermissions(user: PortalUser, peers = this.questionPeers()): InteractionState {
 		this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS question_permissions (user_id TEXT PRIMARY KEY)')
 		const ids = this.ctx.storage.sql.exec<{ user_id: string }>('SELECT user_id FROM question_permissions').toArray().map((row) => row.user_id)
 		if (user.role === 'teacher') return { type: 'question-permissions', allowedUserIds: ids }
-		return { type: 'question-permissions', allowedUserIds: ids.filter((id) => id === user.id || this.questionPeers().some((peer) => peer.user.id === id)), bets: myCapsuleBets(this.ctx.storage.sql, user.id), votes: myVotes(this.ctx.storage.sql, user.id) }
+		const connected = new Set(peers.map((peer) => peer.user.id))
+		return { type: 'question-permissions', allowedUserIds: ids.filter((id) => id === user.id || connected.has(id)), bets: myCapsuleBets(this.ctx.storage.sql, user.id), votes: myVotes(this.ctx.storage.sql, user.id) }
 	}
 
 	private broadcastQuestionPermissions() {
-		const room = this.getOrCreateRoom()
-		for (const { attachment, user } of this.questionPeers()) {
-			room.sendCustomMessage(attachment.sessionId, this.questionPermissions(user))
+		const room = this.getOrCreateRoom(), peers = this.questionPeers()
+		for (const { attachment, user } of peers) {
+			room.sendCustomMessage(attachment.sessionId, this.questionPermissions(user, peers))
 		}
 	}
 
 	async questionInteraction(roomId: string, tokenHash: string, command: QuestionCommand | null) {
 		const denied = (status: number, message: string) => ({ status, body: { error: message } })
 		if (!portalEnabled(this.env)) return denied(403, 'Interacción no disponible.')
-		const session = await sessionByHash(tokenHash, this.env)
-		const board = await readBoard(this.env, roomId)
-		if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, roomId, this.env)) return denied(403, 'No tienes acceso a este canvas.')
+		const [session, board] = await Promise.all([sessionByHash(tokenHash, this.env, roomId), readBoard(this.env, roomId)])
+		if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, roomId, this.env, board)) return denied(403, 'No tienes acceso a este canvas.')
 		const room = this.getOrCreateRoom(), user = session.user
 		if (!command) { this.broadcastQuestionPermissions(); return { status: 200, body: this.questionPermissions(user) } }
 		// Points, cards and letters belong to class. A student could otherwise build a free gachapon in their own canvas.
@@ -390,7 +393,8 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 
 	referencesAsset(uploadId: string): boolean {
 		if (!/^[a-zA-Z0-9_-]{12,64}$/.test(uploadId)) return false
-		return documentReferencesAsset(this.getOrCreateRoom().getCurrentSnapshot().documents, uploadId)
+		this.uploads ??= new UploadReferences(this.getOrCreateRoom().storage)
+		return this.uploads.allows(uploadId)
 	}
 
 	async revalidatePortalSessions() {
@@ -447,9 +451,9 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 		let portal: SocketAttachment['portal']
 		if (portalEnabled(this.env)) {
 			const tokenHash = request.headers.get(PORTAL_IDENTITY_HEADER) ?? ''
-			const session = await sessionByHash(tokenHash, this.env)
-			const board = await readBoard(this.env, request.params.roomId)
-			if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, board.id, this.env)) return error(403, 'Access denied')
+			const { roomId } = request.params
+			const [session, board] = await Promise.all([sessionByHash(tokenHash, this.env, roomId), readBoard(this.env, roomId)])
+			if (!session || !board || !boardOpenFor(board, session.user.role) || !await canReadBoard(session, roomId, this.env, board)) return error(403, 'Access denied')
 			portal = { tokenHash, roomId: board.id, user: session.user, ownerId: board.ownerId }
 		}
 		// Initialize before accepting this socket so it is not mistaken for a half-restored

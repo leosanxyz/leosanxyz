@@ -1,6 +1,6 @@
 import type { CanvasEnv } from './access'
 import { isSameOrigin, isValidRoomId } from './access'
-import { catalog, readBoard } from './boards'
+import { catalog, readBoard, requestBoard } from './boards'
 import type { Board, BoardLibrary } from '../shared/boards'
 import { studentLibrary } from './studentLibrary'
 import { isBoardId } from '../shared/boards'
@@ -18,7 +18,7 @@ import { listAgentGrants, revokeAgentGrants } from './oauth'
 import { createPersonalBoard, ToolError } from './mcp'
 import {
 	allowedBoardIds, canReadBoard, clearPortalCookie, constantMatch, createPortalSession,
-	getPortalSession, hashPassword, loginAllowed, normalizeUsername, passwordProblem,
+	getPortalSession, hashPassword, hasPortalCookie, loginAllowed, normalizeUsername, passwordProblem,
 	portalDb, portalEnabled, publicUser, TEACHER_ID, validUsername, verifyPassword,
 	type AuthSession, type UserRow,
 } from './portalAuth'
@@ -27,11 +27,20 @@ function name(value: unknown) {
 	if (typeof value !== 'string' || !value.trim() || value.trim().length > 120 || /[\x00-\x1f]/.test(value)) throw new PortalError(400, 'Escribe un nombre de hasta 120 caracteres.')
 	return value.trim()
 }
+/** Class files stay in the browser's cache between visits, but only while the same person is signed in on that computer. */
+function forgetFiles(response: Response) {
+	response.headers.set('clear-site-data', '"cache"')
+	return response
+}
 async function library(env: CanvasEnv) { return (await catalog(env).fetch('http://catalog/api/library')).json<BoardLibrary>() }
 async function recheckRooms(env: CanvasEnv) {
 	// Only used for account/session revocation, not on every canvas message.
 	const { boards } = await (await catalog(env).fetch('http://catalog/api/library?scope=all')).json<BoardLibrary>()
 	await Promise.all(boards.map((board) => env.TLDRAW_DURABLE_OBJECT.get(env.TLDRAW_DURABLE_OBJECT.idFromName(board.id)).revalidatePortalSessions()))
+}
+/** The session is already gone, so whoever leaves need not wait for every canvas to wake up. Each room's alarm also checks once a minute. */
+function recheckRoomsAfter(ctx: Pick<ExecutionContext, 'waitUntil'>, env: CanvasEnv) {
+	ctx.waitUntil(recheckRooms(env).catch(() => { console.warn('Room recheck deferred to the alarms') }))
 }
 async function groupId(value: unknown, env: CanvasEnv): Promise<string | null> {
 	if (value == null || value === '') return null
@@ -44,12 +53,14 @@ async function readStudent(id: string, env: CanvasEnv) {
 	return student
 }
 
-export async function handlePortalRequest(request: Request, env: CanvasEnv): Promise<Response> {
+export async function handlePortalRequest(request: Request, env: CanvasEnv, ctx: Pick<ExecutionContext, 'waitUntil'>): Promise<Response> {
 	try {
 		const path = new URL(request.url).pathname, method = request.method
 		if (path === '/api/portal/session' && method === 'GET') {
 			const session = portalEnabled(env) ? await getPortalSession(request, env) : null
-			return json({ mode: portalEnabled(env) ? 'portal' : 'local', user: session?.user ?? null, ...(session ? { passCompleted: session.passCompleted } : {}) })
+			const state = { mode: portalEnabled(env) ? 'portal' : 'local', user: session?.user ?? null, ...(session ? { passCompleted: session.passCompleted } : {}) }
+			// Expired, closed elsewhere or disabled. The cookie stays: a password change may have just replaced it.
+			return portalEnabled(env) && !session && hasPortalCookie(request) ? forgetFiles(json(state)) : json(state)
 		}
 		if (!portalEnabled(env)) return json({ error: 'El portal no está habilitado.' }, 404)
 		if (method !== 'GET' && !isSameOrigin(request)) return json({ error: 'Origen inválido.' }, 403)
@@ -76,15 +87,15 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 				db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()),
 				db.prepare('DELETE FROM login_attempts WHERE window_start < ?').bind(Date.now() - 24 * 60 * 60 * 1000),
 			])
-			return json({ user: publicUser(user) }, 200, await createPortalSession(request, user, env))
+			return forgetFiles(json({ user: publicUser(user) }, 200, await createPortalSession(request, user, env)))
 		}
 		const session = await getPortalSession(request, env)
 		if (path === '/api/portal/logout' && method === 'POST') {
 			if (session) {
 				await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session.tokenHash).run()
-				await recheckRooms(env)
+				recheckRoomsAfter(ctx, env)
 			}
-			return json({ user: null }, 200, clearPortalCookie(request))
+			return forgetFiles(json({ user: null }, 200, clearPortalCookie(request)))
 		}
 		if (!session) throw new PortalError(401, 'Inicia sesión para continuar.')
 		if (path === '/api/portal/password' && method === 'POST') {
@@ -99,7 +110,7 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 				.bind(passwordHash, user.id, user.version).first<UserRow>()
 			if (!updated) throw new PortalError(409, 'La cuenta cambió. Vuelve a iniciar sesión.')
 			await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run()
-			await recheckRooms(env)
+			recheckRoomsAfter(ctx, env)
 			return json({ user: publicUser(updated) }, 200, await createPortalSession(request, updated, env))
 		}
 		if (session.user.mustChangePassword) throw new PortalError(403, 'Cambia tu contraseña antes de continuar.')
@@ -237,10 +248,14 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 				const key = `${value.kind}:${value.subjectId}`
 				if (seen.has(key)) continue
 				seen.add(key)
-				const query = value.kind === 'user' ? "SELECT id FROM users WHERE id = ? AND role = 'student'" : 'SELECT id FROM student_groups WHERE id = ?'
-				if (!await db.prepare(query).bind(value.subjectId).first()) throw new PortalError(400, 'El alumno o grupo ya no existe.')
 				grants.push({ kind: value.kind, subjectId: value.subjectId })
 			}
+			// One query for everyone: with one each, sharing with a whole class one by one kept the teacher waiting.
+			const users = grants.filter((grant) => grant.kind === 'user'), groups = grants.filter((grant) => grant.kind === 'group')
+			const marks = (list: BoardGrant[]) => list.map(() => '?').join(',')
+			const known = grants.length ? await db.prepare(`SELECT id FROM users WHERE role = 'student' AND id IN (${marks(users)}) UNION ALL SELECT id FROM student_groups WHERE id IN (${marks(groups)})`)
+				.bind(...[...users, ...groups].map((grant) => grant.subjectId)).all() : { results: [] }
+			if (known.results.length !== grants.length) throw new PortalError(400, 'El alumno o grupo ya no existe.')
 			await db.batch([
 				db.prepare('DELETE FROM board_grants WHERE board_id = ?').bind(boardId),
 				...grants.map((grant) => db.prepare('INSERT INTO board_grants (board_id, kind, subject_id) VALUES (?, ?, ?)').bind(boardId, grant.kind, grant.subjectId)),
@@ -257,15 +272,14 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 }
 
 async function canReadAsset(request: Request, uploadId: string, session: AuthSession, env: CanvasEnv) {
-	const allowed = await allowedBoardIds(session, env)
 	const url = new URL(request.url)
 	let hint = url.searchParams.get('boardId')
 	if (!hint) {
 		try { hint = /^\/board\/([^/]+)/.exec(new URL(request.headers.get('referer') ?? '').pathname)?.[1] ?? null } catch { /* Direct download: inspect granted rooms. */ }
 	}
-	const candidates = hint ? await canReadBoard(session, hint, env) ? [hint] : [] : [...allowed]
+	const candidates = hint ? await canReadBoard(session, hint, env) ? [hint] : [] : await allowedBoardIds(session, env)
 	for (const id of candidates) {
-		const board = await readBoard(env, id)
+		const board = await requestBoard(request, env, id)
 		if (!board || board.trashedAt) continue
 		if (await env.TLDRAW_DURABLE_OBJECT.get(env.TLDRAW_DURABLE_OBJECT.idFromName(id)).referencesAsset(uploadId)) return true
 	}
@@ -299,7 +313,7 @@ export async function portalGate(request: Request, env: CanvasEnv): Promise<Resp
 		return json({ ...classes, boards: [...classes.boards, ...own.boards] })
 	}
 	const board = /^\/api\/(?:boards|connect)\/([^/]+)(?:\/thumbnail)?$/.exec(path)
-	if (board && isBoardId(board[1]) && await canReadBoard(session, board[1], env)) return undefined
+	if (board && isBoardId(board[1]) && await canReadBoard(session, board[1], env, requestBoard(request, env, board[1]))) return undefined
 	const asset = /^\/api\/uploads\/([a-zA-Z0-9_-]{10,100})$/.exec(path)
 	if (asset && await canReadAsset(request, asset[1], session, env)) return undefined
 	return json({ error: 'Este recurso no está disponible para tu cuenta.' }, 404)

@@ -2,7 +2,7 @@ import { BoardPreview, useRevealOrder } from '../boards/BoardPreview'
 import { LibraryShell } from '../boards/LibraryShell'
 import { useBoardLibrary } from '../boards/useBoardLibrary'
 import { useBoardView } from '../boards/useBoardView'
-import { SAMPLE_BOARDS, Skeleton } from '../components/Skeleton'
+import { listId, SAMPLE_BOARDS, Skeleton } from '../components/Skeleton'
 import { openCanvas } from '../navigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { DropdownMenu } from 'radix-ui'
@@ -48,7 +48,7 @@ export function StudentBoards() {
 		actions={section === 'mine' ? <button className="xp-primary" disabled={!library} onClick={() => setCreating(true)}>Nuevo canvas</button> : undefined}>
 		{error && <p role="alert" className="xp-error board-error">{error} <button className="portal-link" onClick={() => void reload()}>Reintentar</button></p>}
 		{actionError && <p role="alert" className="xp-error board-error">{actionError}</p>}
-		{(library || !error) && <Skeleton data={library && boards} id={`classes:${section}`} sample={SAMPLE_BOARDS} label="Cargando canvases">{(boards) => <div className="board-grid board-grid--student">
+		{(library || !error) && <Skeleton data={library && boards} id={listId(`classes:${section}`, library?.boards.length ?? 0)} sample={SAMPLE_BOARDS} label="Cargando canvases">{(boards) => <div className="board-grid board-grid--student">
 			{boards.map((board, index) => <article className="board-card" key={board.id} data-board-id={board.id}>
 				<button className="board-card-open" disabled={Boolean(board.trashedAt)} onClick={() => openCanvas(board)} aria-label={`Abrir ${board.name}`}>
 					<BoardPreview board={board} index={index} order={thumbnails} />

@@ -23,7 +23,7 @@ export type Mailbox3DStatus = 'loading' | 'ready' | 'failed'
  */
 export function useMailbox3D(canvasRef: RefObject<HTMLCanvasElement | null>, input: Mailbox3DInput): Mailbox3DStatus {
 	const editor = useEditor()
-	const zoom = useValue('buzón zoom', () => editor.getZoomLevel(), [editor])
+	const zoom = useValue('buzón zoom', () => editor.getDebouncedZoomLevel(), [editor])
 	const pixelRatio = Math.min(3, Math.max(1, window.devicePixelRatio * zoom * input.scale))
 	const [status, setStatus] = useState<Mailbox3DStatus>('loading')
 	const scene = useRef<MailboxScene | null>(null)

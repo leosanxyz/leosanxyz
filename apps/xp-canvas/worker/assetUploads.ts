@@ -165,11 +165,14 @@ export async function handleAssetDownload(request: IRequest, env: CanvasEnv, ctx
 		const cached = await caches.default.match(cacheKey)
 		if (cached) return cached
 	}
-	const object = await env.TLDRAW_BUCKET.head(objectName)
+	// A plain download needs both the details and the file, and R2 answers with the two at once.
+	const whole = request.method === 'GET' && !conditional ? await env.TLDRAW_BUCKET.get(objectName) : null
+	const object = whole ?? await env.TLDRAW_BUCKET.head(objectName)
 	if (!object) return error(404, 'File not found')
 	const headers = new Headers()
 	object.writeHttpMetadata(headers)
-	headers.set('cache-control', privateAsset ? 'private, no-store' : 'public, max-age=31536000, immutable')
+	// In the portal the browser keeps the file but must ask before each use, so losing access still blocks it.
+	headers.set('cache-control', privateAsset ? 'private, no-cache' : 'public, max-age=31536000, immutable')
 	headers.set('etag', object.httpEtag)
 	headers.set('accept-ranges', 'bytes')
 	headers.set('last-modified', object.uploaded.toUTCString())
@@ -199,7 +202,7 @@ export async function handleAssetDownload(request: IRequest, env: CanvasEnv, ctx
 	}
 	headers.set('content-length', String(range?.length ?? object.size))
 	if (request.method === 'HEAD') return new Response(null, { headers })
-	const download = await env.TLDRAW_BUCKET.get(objectName, range ? { range } : undefined)
+	const download = whole ?? await env.TLDRAW_BUCKET.get(objectName, range ? { range } : undefined)
 	if (!download) return error(404, 'File not found')
 	const response = new Response(download.body, { headers, status: range ? 206 : 200 })
 	if (!privateAsset && !range && object.size <= MAX_IMAGE_BYTES && object.httpMetadata?.contentType?.startsWith('image/')) {

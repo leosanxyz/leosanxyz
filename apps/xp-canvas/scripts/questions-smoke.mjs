@@ -174,7 +174,7 @@ try {
 	assert.equal(new Set(celebrationIds).size, 1, 'one server-confirmed celebration reaches all clients')
 	assert((await manager.evaluate(() => window.__questionAnimations[1].frames)).some((frame) => frame.transform === 'scale(1.045)'))
 	assert((await luis.page.evaluate(() => window.__questionAnimations[1].frames)).every((frame) => !frame.transform))
-	assert.equal(await luis.page.locator('.question-celebration__particle').first().isVisible(), false)
+	assert.equal(await luis.page.locator('.question-celebration__rain').isVisible(), false)
 	await luis.page.locator('.question-celebration__reduced').waitFor()
 	await luis.page.screenshot({ path: '/tmp/xp-canvas-celebration-reduced.png' })
 	await manager.evaluate(() => {
@@ -184,7 +184,13 @@ try {
 	await manager.evaluate(() => {
 		for (const animation of document.getAnimations()) if (animation.effect?.target?.closest?.('.question-celebration')) animation.currentTime = 1800
 	})
-	assert(await manager.locator('.question-celebration__particle').evaluateAll((particles) => particles.reduce((sum, particle) => sum + particle.getBoundingClientRect().top, 0) / particles.length > window.innerHeight * .75), 'particles accumulate along the bottom')
+	await manager.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+	assert(await manager.locator('.question-celebration__rain').evaluate((rain) => {
+		const { width, height } = rain, pixels = rain.getContext('2d').getImageData(0, 0, width, height).data
+		let painted = 0, low = 0
+		for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) { painted++; if (i / 4 > width * height * .6) low++ }
+		return painted > 1000 && low / painted > .9
+	}), 'particles accumulate along the bottom')
 	await manager.screenshot({ path: '/tmp/xp-canvas-celebration-pile.png' })
 	await manager.evaluate(() => {
 		for (const animation of document.getAnimations()) if (animation.effect?.target?.classList?.contains('question-celebration')) animation.currentTime = 3175

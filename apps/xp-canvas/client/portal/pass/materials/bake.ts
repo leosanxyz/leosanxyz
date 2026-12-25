@@ -1,6 +1,6 @@
 import type { PassSkin } from '../../../../shared/pass'
 import { skins } from '../catalog'
-import { cardAssets, TH, TW, type CardAssets } from './assets'
+import { assetsSource, cardAssets, TH, TW, type CardAssets } from './assets'
 import { buildProgram, draw, release } from './gl'
 import { CW, CH, hexColor, MATERIALS, type ShaderMaterial } from './materials'
 import { FRAGMENT } from './shaders'
@@ -112,8 +112,7 @@ export function materialSheet(skin: PassSkin, material: ShaderMaterial, width = 
 	let sheet = sheets.get(id)
 	if (sheet) return sheet
 	sheet = (async () => {
-		const assets = await cardAssets(skin)
-		const key = new URL(`/__material-sheets/${hash(`${FRAGMENT[material]}|${assets.source}|${fw}x${fh}${scale === 1 ? '' : `@dpr${scale.toFixed(3)}`}`)}/${skin}/${material}.webp`, location.origin).href
+		const key = new URL(`/__material-sheets/${hash(`${FRAGMENT[material]}|${assetsSource(skin)}|${fw}x${fh}${scale === 1 ? '' : `@dpr${scale.toFixed(3)}`}`)}/${skin}/${material}.webp`, location.origin).href
 		const hit = await stored(key)
 		const def = MATERIALS[material]
 		if (hit) {
@@ -121,6 +120,7 @@ export function materialSheet(skin: PassSkin, material: ShaderMaterial, width = 
 			return { url: URL.createObjectURL(blob), frames: def.frames, loop: def.loop, bytes: blob.size, ms: 0, cached: true }
 		}
 		const job = queue.then(async () => {
+			const assets = await cardAssets(skin)
 			const t0 = performance.now()
 			const canvas = await render(skin, material, assets, fw, fh, scale)
 			const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => b ? resolve(b) : reject(new Error('toBlob')), 'image/webp', 0.85))

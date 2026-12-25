@@ -19,8 +19,19 @@ export interface CardAssets {
 	edge: Float32Array
 	medium: Float32Array
 	pts: EdgePoint[]
-	/** Identifies the maps used, so cached sheets bake again when a painted map appears. */
-	source: string
+}
+
+const silhouette = (skin: PassSkin) => isRewardSkin(skin) ? prototypeSilhouettes[skin] : undefined
+const mapsFor = (skin: PassSkin) =>
+	chooseMaps(artName(skins.find((s) => s.id === skin)!.image, !import.meta.env.DEV), mapFiles, Boolean(subjectSvg(skin) ?? silhouette(skin)) || skin === 'xp')
+
+/**
+ * Identifies the maps used, so cached sheets bake again when a painted map appears.
+ * Apart from the assets: drawing them holds the page for tens of milliseconds, and a cached sheet needs none.
+ */
+export function assetsSource(skin: PassSkin) {
+	const { mask, depth } = mapsFor(skin)
+	return `${mask.kind === 'png' ? mask.url : mask.kind}|${depth.kind === 'png' ? depth.url : depth.kind}`
 }
 
 const loadImage = (src: string) => new Promise<HTMLImageElement>((resolve, reject) => {
@@ -130,9 +141,9 @@ async function build(skin: PassSkin): Promise<CardAssets> {
 	}
 	const [art, artData] = drawn(image, place.background)
 
-	const svg = subjectSvg(skin) ?? (isRewardSkin(skin) ? prototypeSilhouettes[skin] && `<svg xmlns="http://www.w3.org/2000/svg" width="${image.naturalWidth}" height="${image.naturalHeight}" viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="100" height="100" fill="black"/><g fill="white">${prototypeSilhouettes[skin]}</g></svg>` : undefined)
-	const name = artName(entry.image, !import.meta.env.DEV)
-	const maps = chooseMaps(name, mapFiles, Boolean(svg) || skin === 'xp')
+	const own = silhouette(skin)
+	const svg = subjectSvg(skin) ?? (own && `<svg xmlns="http://www.w3.org/2000/svg" width="${image.naturalWidth}" height="${image.naturalHeight}" viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="100" height="100" fill="black"/><g fill="white">${own}</g></svg>`)
+	const maps = mapsFor(skin)
 	let base: Float32Array
 	if (maps.mask.kind === 'png') base = luminance(drawn(await loadImage(maps.mask.url), '#000')[1])
 	else if (skin === 'xp') {
@@ -152,7 +163,6 @@ async function build(skin: PassSkin): Promise<CardAssets> {
 	return {
 		art, mask: mask.canvas, aux: makeAux(relief), edge: mask.r, medium: mask.m,
 		pts: edgePoints(mask.r, mask.m),
-		source: `${maps.mask.kind === 'png' ? maps.mask.url : maps.mask.kind}|${maps.depth.kind === 'png' ? maps.depth.url : 'luminance'}`,
 	}
 }
 

@@ -1,3 +1,4 @@
+import { EditingCanvas } from '../boards/EditingCanvas'
 import { GridToggle } from './GridToggle'
 import { ImageToolbarWithDelete, SelectionActions, VideoToolbarWithDelete } from './SelectionActions'
 import { Icon } from '../components/Icon'
@@ -34,6 +35,7 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import { ClassCursor } from '../portal/ClassCursor'
 
 const SIDE_TOOLBAR_MEDIA_QUERY = '(min-width: 600px)'
 const IPAD_TOOLS = [
@@ -69,6 +71,7 @@ interface IpadToolbarState {
 const IpadToolbarContext = createContext<IpadToolbarState | null>(null)
 
 export const XP_CANVAS_COMPONENTS: TLComponents = {
+	CollaboratorCursor: ClassCursor,
 	Toolbar: ResponsiveToolbar,
 	InFrontOfTheCanvas: CanvasOverlayControls,
 	ImageToolbar: ImageToolbarWithDelete,
@@ -77,6 +80,7 @@ export const XP_CANVAS_COMPONENTS: TLComponents = {
 	QuickActions: ResponsiveQuickActions,
 	StylePanel: ResponsiveStylePanel,
 	LoadingScreen: QuietLoadingScreen,
+	Canvas: EditingCanvas,
 }
 
 /** While the document syncs, the stage stays empty instead of showing tldraw's spinner. */

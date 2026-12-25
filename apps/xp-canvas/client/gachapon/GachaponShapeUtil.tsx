@@ -47,7 +47,7 @@ function Machine({ shape }: { shape: GachaponShape }) {
 	const { userId, isTeacher, canUse, pending, results, spin, edit } = useGachapon()
 	const editor = useEditor()
 	const cursor = useValue('gachapon cursor', () => editor.getCurrentToolId() === 'select', [editor])
-	const zoom = useValue('gachapon zoom', () => editor.getZoomLevel(), [editor])
+	const zoom = useValue('gachapon zoom', () => editor.getDebouncedZoomLevel(), [editor])
 	const [prizesOpen, setPrizesOpen] = useState(false)
 	const [coinAt, setCoinAt] = useState<number | null>(null)
 	const canvas = useRef<HTMLCanvasElement>(null)

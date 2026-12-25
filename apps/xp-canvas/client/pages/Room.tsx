@@ -1,6 +1,8 @@
 import { useSync } from '@tldraw/sync'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 import {
+	getDefaultCdnBaseUrl,
 	Editor,
 	atom,
 	createUserId,
@@ -20,6 +22,7 @@ import {
 	SnapHoldButton,
 	XP_CANVAS_COMPONENTS,
 } from '../ipad/IpadToolbar'
+import { installFollowing } from '../boards/installFollowing'
 import { createMultiplayerAssetStore, MAX_ASSET_BYTES } from '../multiplayerAssetStore'
 import { PencilHoverPreview } from '../pencil/PencilHoverPreview'
 import { installQuickShape } from '../quickShape/installQuickShape'
@@ -27,12 +30,15 @@ import { installFingerInput } from '../ipad/installFingerInput'
 import { installInputDiagnostic } from '../ipad/installInputDiagnostic'
 import { IMAGE_TYPES, VIDEO_TYPES } from '../../shared/resources'
 import { CANVAS_SHAPE_UTILS } from '../resources/ResourceShapeUtil'
+import { IncomingImages, showIncoming } from '../resources/IncomingImages'
 import { insertResource } from '../resources/insertResource'
 import { restoreVideoPosters } from '../resources/restoreVideoPosters'
 import { uploadLibraryFile } from '../resources/files'
 import type { Board } from '../../shared/boards'
 import { boardRequest } from '../boards/api'
+import { requestBoard } from '../boards/openedBoard'
 import { installThumbnail, thumbnailIsStale } from '../boards/installThumbnail'
+import { PreviewExport } from '../boards/PreviewExport'
 import { EditorCodeDialog } from '../components/EditorCodeDialog'
 import { Icon } from '../components/Icon'
 import { CanvasSkeleton, ResourcesSkeleton, useReveal } from '../components/Skeleton'
@@ -41,6 +47,7 @@ import { navigate } from '../navigation'
 import { CANVAS_TOOLS } from '../eraser/PartialEraserTool'
 import { RaiseHandButton } from '../portal/RaiseHandButton'
 import { getCanvasUserPresence } from '../portal/studentPresence'
+import { createWatchingPresence } from '../portal/watchingPresence'
 import { useStudentDraw } from '../portal/useStudentDraw'
 import { ConnectedStudents, ConnectedStudentsToggle } from '../portal/ConnectedStudents'
 import { GachaponContext } from '../gachapon/GachaponContext'
@@ -48,6 +55,7 @@ import { GachaponDialog } from '../gachapon/GachaponDialog'
 import { GachaponReveal } from '../gachapon/GachaponReveal'
 import type { GachaponShape } from '../../shared/gachaponShape'
 import { QuestionCelebrations } from '../questions/QuestionCelebrations'
+import { installFarCopies } from '../resources/installFarCopies'
 import { StudentToolbar } from '../questions/StudentToolbar'
 import { QuestionContext } from '../questions/QuestionContext'
 import { QuestionDialog } from '../questions/QuestionDialog'
@@ -72,6 +80,7 @@ import { VotacionContext } from '../votacion/VotacionContext'
 import type { VotacionReply, VotacionShape, VoteChoice } from '../../shared/votacionShape'
 import { ObsContext, useObs } from '../obs/useObs'
 import { ObsChapters, ObsLiveBorder, SongCard } from '../obs/ObsChapters'
+import { WatchingCanvas } from '../boards/WatchingCanvas'
 
 const ResourceLibrary = lazy(() => import('../resources/ResourceLibrary'))
 const EmojiPicker = lazy(() => import('../emojis/EmojiPicker'))
@@ -81,13 +90,16 @@ const TLDRAW_ASSET_URLS = {
 		es: '/translations/es.json',
 	},
 } satisfies TLUiAssetUrlOverrides
+// tldraw draws no shape until it has its handwriting font, and only asks for it once the document has arrived.
+preload(`${getDefaultCdnBaseUrl()}/fonts/Shantell_Sans-Informal_Regular.woff2`, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
 
-function TeacherOnTheCanvas() { return <><ObsLiveBorder /><ObsChapters /></> }
+function TeacherOnTheCanvas() { return <><IncomingImages /><ObsLiveBorder /><ObsChapters /></> }
 const TEACHER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, SharePanel: null, OnTheCanvas: TeacherOnTheCanvas }
-const STUDENT_COMPONENTS = { ...XP_CANVAS_COMPONENTS, Toolbar: StudentToolbar, UserPresenceEditor: null, SharePanel: null }
+const STUDENT_COMPONENTS = { ...XP_CANVAS_COMPONENTS, Canvas: WatchingCanvas, Toolbar: StudentToolbar, UserPresenceEditor: null, SharePanel: null }
 const OWNER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, UserPresenceEditor: null, SharePanel: null }
 
-const CANVAS_OPTIONS = { camera: { wheelBehavior: 'zoom' as const } }
+// tldraw re-renders zoom-dependent styles once per gesture only on pages with more shapes than this. A class canvas has fewer.
+const CANVAS_OPTIONS = { camera: { wheelBehavior: 'zoom' as const }, debouncedZoomThreshold: 0 }
 // In a personal canvas the student draws, but files go to the teacher's library, so there is no image tool.
 const OWNER_OVERRIDES: TLUiOverrides = {
 	tools: (_editor, tools) => Object.fromEntries(Object.entries(tools).filter(([id]) => id !== 'asset')),
@@ -96,6 +108,8 @@ const VIEWER_OVERRIDES: TLUiOverrides = {
 	tools: (_editor, tools) => ({ hand: tools.hand, select: { ...tools.select, readonlyOk: true } }),
 	actions: (_editor, actions) => Object.fromEntries(Object.entries(actions).filter(([id]) => id !== 'toggle-grid' && id !== 'select-all')),
 }
+
+const ROOM_OPTIONS = { ...CANVAS_OPTIONS, exportProvider: PreviewExport }
 
 type AccessState = 'checking' | 'viewer' | 'editor'
 
@@ -128,7 +142,7 @@ export function Room({ roomId }: { roomId: string }) {
 
 	useEffect(() => {
 		const abort = new AbortController()
-		void boardRequest<Board>(`boards/${roomId}`, 'GET', undefined, abort.signal).then(setBoard).catch((cause) => { if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : 'No pude abrir el canvas.') })
+		void requestBoard(roomId, abort.signal).then(setBoard).catch((cause) => { if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : 'No pude abrir el canvas.') })
 		return () => abort.abort()
 	}, [roomId])
 
@@ -230,7 +244,11 @@ function CanvasRoom({
 	// tldraw stores the current user as a document record. The server discards that write from
 	// read-only sessions and tldraw retries it immediately, so viewers keep their identity in presence only.
 	const users = useMemo(() => canEdit ? portalUser ? { currentUser: atom('portal user', portalUser) } : undefined : { currentUser: atom<TLUser | null>('viewer', null) }, [canEdit, portalUser])
-	const getUserPresence = useCallback((store: TLStore, fallback: TLUser) => getCanvasUserPresence(store, portalUser ?? fallback), [portalUser])
+	const watching = mode === 'portal' && !canEdit && !questions.canAnswer
+	const getUserPresence = useMemo(() => {
+		const presence = watching ? createWatchingPresence() : getCanvasUserPresence
+		return (store: TLStore, fallback: TLUser) => presence(store, portalUser ?? fallback)
+	}, [portalUser, watching])
 	const store = useSync({ uri: syncUri, assets, shapeUtils: CANVAS_SHAPE_UTILS, users, getUserPresence, onCustomMessageReceived: questions.receive })
 	useEffect(() => { setSyncConnected(store.status === 'synced-remote' && store.connectionStatus === 'online') }, [store])
 
@@ -264,6 +282,11 @@ function CanvasRoom({
 
 	useEffect(() => {
 		if (!editor) return
+		return installFarCopies(editor)
+	}, [editor])
+
+	useEffect(() => {
+		if (!editor) return
 		return installFingerInput(editor, () => snapContactRef.current)
 	}, [editor])
 
@@ -284,6 +307,8 @@ function CanvasRoom({
 		if (!editor || !isEditor || !quickShape) return
 		return installQuickShape(editor, () => quickShape, () => snapHeldRef.current)
 	}, [editor, isEditor, quickShape])
+
+	useEffect(() => editor ? installFollowing(editor) : undefined, [editor])
 
 	useEffect(() => {
 		if (!editor || canEdit) return
@@ -369,14 +394,21 @@ function CanvasRoom({
 		nextEditor.registerExternalContentHandler('files', async ({ files, point }) => {
 			if (files.length > 20) { setNotice('Sube hasta 20 archivos a la vez.'); return }
 			const center = point ?? nextEditor.getViewportPageBounds().center
-			for (const [index, file] of files.entries()) {
+			const arriving = files.map((file, index) => {
+				const point = { x: center.x + index * 24, y: center.y + index * 24 }
+				return { file, point, preview: showIncoming(nextEditor, file, point) }
+			})
+			for (const { file, point, preview } of arriving) {
 				setNotice(`Guardando ${file.name}…`)
 				try {
 					const resource = await uploadLibraryFile(file)
-					if (nextEditor.isDisposed) return
-					insertResource(nextEditor, resource, { x: center.x + index * 24, y: center.y + index * 24 })
+					if (nextEditor.isDisposed) { for (const { preview } of arriving) preview.remove(); return }
+					preview.landed(insertResource(nextEditor, resource, point))
 					setNotice('Archivo añadido al lienzo y a Recursos')
-				} catch (cause) { setNotice(cause instanceof Error ? cause.message : 'No pude guardar el archivo.') }
+				} catch (cause) {
+					preview.remove()
+					setNotice(cause instanceof Error ? cause.message : 'No pude guardar el archivo.')
+				}
 			}
 		})
 	}, [isEditor, canEdit, authRequired, user?.id, user?.name])
@@ -470,7 +502,7 @@ function CanvasRoom({
 							store={store}
 							assetUrls={TLDRAW_ASSET_URLS}
 							components={mode === 'portal' ? (isEditor ? TEACHER_COMPONENTS : canEdit ? OWNER_COMPONENTS : STUDENT_COMPONENTS) : XP_CANVAS_COMPONENTS}
-							options={CANVAS_OPTIONS}
+							options={ROOM_OPTIONS}
 							overrides={isEditor ? undefined : canEdit ? OWNER_OVERRIDES : VIEWER_OVERRIDES}
 							initialState={canEdit ? 'select' : 'hand'}
 							shapeUtils={CANVAS_SHAPE_UTILS}

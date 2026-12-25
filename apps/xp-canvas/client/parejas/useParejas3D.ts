@@ -21,7 +21,7 @@ export type Parejas3DStatus = 'loading' | 'ready' | 'failed'
  */
 export function useParejas3D(canvasRef: RefObject<HTMLCanvasElement | null>, input: Parejas3DInput): Parejas3DStatus {
 	const editor = useEditor()
-	const zoom = useValue('parejas zoom', () => editor.getZoomLevel(), [editor])
+	const zoom = useValue('parejas zoom', () => editor.getDebouncedZoomLevel(), [editor])
 	const pixelRatio = Math.min(3, Math.max(1, window.devicePixelRatio * zoom * input.scale))
 	const [status, setStatus] = useState<Parejas3DStatus>('loading')
 	const scene = useRef<ParejasScene | null>(null)

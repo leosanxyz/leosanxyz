@@ -77,6 +77,9 @@ describe('HTTP media ranges', () => {
 		expect((await partial.arrayBuffer()).byteLength).toBe(2)
 		expect((await request({ range: 'bytes=0-999' })).status).toBe(206)
 		expect((await request({ 'if-none-match': 'W/"test-etag"' })).status).toBe(304)
+		// The portal lets the browser keep the file, never use it without asking again.
+		Object.assign(env, { ACCESS_MODE: 'portal' })
+		expect((await request({ 'if-none-match': '"test-etag"' })).headers.get('cache-control')).toBe('private, no-cache')
 		expect((await request({ 'if-match': '"other"' })).status).toBe(412)
 		expect((await request({ range: 'bytes=100-' })).status).toBe(416)
 		const head = await request({}, 'HEAD')

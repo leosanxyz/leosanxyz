@@ -6,8 +6,10 @@ import { Icon } from '../components/Icon'
 import { Modal } from '../components/Modal'
 import { boardRequest } from '../boards/api'
 import { insertResource } from './insertResource'
+import { mergePage, remembered } from './rememberedLibrary'
 import { uploadLibraryFile } from './files'
 import { ResourceThumbnail } from './ResourceThumbnail'
+import { eachUpload } from './eachUpload'
 import './resources.css'
 
 type FolderDialog = { kind: 'new' | 'rename'; name: string; folder?: ResourceFolder }
@@ -15,8 +17,10 @@ type MoveDialog = { kind: 'move'; resource: Resource; destination: string | null
 type DeleteDialog = { kind: 'delete'; resource: Resource }
 
 export default function ResourceLibrary({ editor, onClose }: { editor: Editor; onClose: () => void }) {
-	const [resources, setResources] = useState<Resource[]>([])
-	const [folders, setFolders] = useState<ResourceFolder[]>([])
+	const [resources, showResources] = useState(remembered.resources)
+	const [folders, showFolders] = useState(remembered.folders)
+	function setResources(change: (items: Resource[]) => Resource[]) { showResources(remembered.resources = change(remembered.resources)) }
+	function setFolders(change: (items: ResourceFolder[]) => ResourceFolder[]) { showFolders(remembered.folders = change(remembered.folders)) }
 	const [folderId, setFolderId] = useState<string | null>(null)
 	const [dialog, setDialog] = useState<FolderDialog | MoveDialog | DeleteDialog | null>(null)
 	const [saving, setSaving] = useState(false)
@@ -27,7 +31,8 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 	const cancelButtonRef = useRef<HTMLButtonElement>(null)
 	const mounted = useRef(true), loading = useRef(false), uploading = useRef(false), skipClick = useRef(false)
 	const cursor = useRef<string | null | undefined>(undefined)
-	const removed = useRef(new Set<string>())
+	// Changes made here win over a page that was read before them.
+	const removed = useRef(new Set<string>()), moved = useRef(new Map<string, string | null>()), seen = useRef(new Set<string>())
 	const loadMore = useRef<() => void>(() => {})
 	const drag = useRef<{ resource: Resource; pointerId: number; x: number; y: number; active: boolean } | null>(null)
 	const folder = folders.find((item) => item.id === folderId)
@@ -36,9 +41,14 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 
 	useEffect(() => {
 		mounted.current = true
+		const placed = (resource: Resource) => moved.current.has(resource.id) ? { ...resource, folderId: moved.current.get(resource.id) } : resource
 		const abort = new AbortController(), previousFocus = document.activeElement
 		void boardRequest<ResourceFolders>('resource-folders', 'GET', undefined, abort.signal)
-			.then((data) => { if (mounted.current) setFolders(data.folders) })
+			.then((data) => {
+				if (!mounted.current) return
+				setFolders(() => data.folders)
+				setResources((items) => items.map((item) => placed({ ...item, folderId: data.placements[item.id] ?? null })))
+			})
 			.catch((cause) => { if (!abort.signal.aborted) setError(errorText(cause)) })
 		async function load() {
 			if (loading.current || cursor.current === null || abort.signal.aborted) return
@@ -49,7 +59,8 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 				const data = await response.json() as { resources: Resource[]; cursor: string | null }
 				if (!mounted.current) return
 				cursor.current = data.cursor
-				setResources((items) => [...new Map([...items, ...data.resources.filter((r) => r.kind !== 'emoji' && !removed.current.has(r.id))].map((r) => [r.id, r])).values()])
+				const page = data.resources.filter((r) => r.kind !== 'emoji' && !removed.current.has(r.id)).map(placed)
+				setResources((items) => mergePage(items, page, seen.current, !data.cursor))
 				requestAnimationFrame(() => { if (listRef.current && sentinelRef.current && sentinelRef.current.getBoundingClientRect().top < listRef.current.getBoundingClientRect().bottom + 120) void load() })
 			} catch (cause) { if (!abort.signal.aborted) setError(errorText(cause)) }
 			finally { loading.current = false }
@@ -85,7 +96,8 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 
 	async function moveTo(resource: Resource, destination: string | null) {
 		await boardRequest(`resources/${resource.id}`, 'PATCH', { folderId: destination })
-		if (mounted.current) setResources((items) => items.map((item) => item.id === resource.id ? { ...item, folderId: destination } : item))
+		moved.current.set(resource.id, destination)
+		setResources((items) => items.map((item) => item.id === resource.id ? { ...item, folderId: destination } : item))
 	}
 
 	async function saveDialog() {
@@ -96,7 +108,7 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 			else if (dialog.kind === 'delete') {
 				await boardRequest<void>(`resources/${dialog.resource.id}`, 'DELETE')
 				removed.current.add(dialog.resource.id)
-				if (mounted.current) setResources((items) => items.filter((item) => item.id !== dialog.resource.id))
+				setResources((items) => items.filter((item) => item.id !== dialog.resource.id))
 			}
 			else {
 				const result = await boardRequest<ResourceFolder>(dialog.kind === 'new' ? 'resource-folders' : `resource-folders/${dialog.folder!.id}`,
@@ -113,16 +125,17 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 		if (files.length > 20) { setError('Elige hasta 20 archivos a la vez.'); return }
 		uploading.current = true; setBusy(true); setError('')
 		const failures: string[] = []
-		for (const file of files) {
+		await eachUpload(files, async (file) => {
 			try {
 				const resource = await uploadLibraryFile(file)
 				if (folderId) {
 					await boardRequest(`resources/${resource.id}`, 'PATCH', { folderId })
 					resource.folderId = folderId
 				}
-				if (mounted.current) setResources((items) => [resource, ...items.filter((item) => item.id !== resource.id)])
+				seen.current.add(resource.id)
+				setResources((items) => [resource, ...items.filter((item) => item.id !== resource.id)])
 			} catch (cause) { failures.push(`${file.name}: ${errorText(cause)}`) }
-		}
+		})
 		uploading.current = false
 		if (mounted.current) { setBusy(false); setError(failures.join(' · ')) }
 	}
