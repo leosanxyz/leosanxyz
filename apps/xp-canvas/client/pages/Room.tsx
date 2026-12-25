@@ -55,6 +55,7 @@ import { GachaponDialog } from '../gachapon/GachaponDialog'
 import { GachaponReveal } from '../gachapon/GachaponReveal'
 import type { GachaponShape } from '../../shared/gachaponShape'
 import { QuestionCelebrations } from '../questions/QuestionCelebrations'
+import { installFarCopies } from '../resources/installFarCopies'
 import { StudentToolbar } from '../questions/StudentToolbar'
 import { QuestionContext } from '../questions/QuestionContext'
 import { QuestionDialog } from '../questions/QuestionDialog'
@@ -278,6 +279,11 @@ function CanvasRoom({
 			new URLSearchParams(location.search).get('input-debug') !== '1') return
 		return installInputDiagnostic(editor, () => snapHeldRef.current)
 	}, [editor, isEditor])
+
+	useEffect(() => {
+		if (!editor) return
+		return installFarCopies(editor)
+	}, [editor])
 
 	useEffect(() => {
 		if (!editor) return
