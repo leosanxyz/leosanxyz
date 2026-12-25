@@ -74,6 +74,7 @@ export default function Home() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const blocksRef = useRef<BouncingBlock[]>([]);
   const playAnimationRef = useRef<(() => void) | null>(null);
+  const wakeSceneRef = useRef<(() => void) | null>(null);
   const [viewMode, setViewMode] = useState<'home' | 'blog' | 'post' | 'about' | 'books' | 'book'>('home');
   const [posts, setPosts] = useState<Post[]>([]);
   const [hasLoadedPosts, setHasLoadedPosts] = useState(false);
@@ -123,6 +124,7 @@ export default function Home() {
       block.render.fillStyle = darkMode ? '#ddd' : '#222';
       block.render.strokeStyle = darkMode ? '#eee' : '#444';
     }
+    wakeSceneRef.current?.();
     // Aplicar estilos al body para eliminar márgenes blancos
     document.body.style.backgroundColor = darkMode ? '#1a1a1a' : '#f8fafc';
     document.body.style.margin = '0';
@@ -325,6 +327,7 @@ export default function Home() {
     const bounceBlock = (block: BouncingBlock, audible = true) => {
       if (block.bounceStart !== undefined) return;
       block.bounceStart = performance.now();
+      wakeScene();
       if (audible) playSound(block.noteFrequency ?? 261.63);
     };
 
@@ -386,19 +389,37 @@ export default function Home() {
     };
     if (!reducedMotion.matches) timers.push(window.setTimeout(() => playWave(false), 2000));
 
-    Render.run(render);
+    // Con todo quieto cada cuadro sale igual: la escena se detiene y despierta con el puntero, un salto o un cambio de tamaño o color.
     const runner = Runner.create();
-    Runner.run(runner, engine);
+    let running = false;
+    let stillUpdates = 0;
+    const stopScene = () => {
+      running = false;
+      Render.stop(render);
+      Runner.stop(runner);
+    };
+    function wakeScene() {
+      stillUpdates = 0;
+      if (running || document.hidden) return;
+      running = true;
+      Render.run(render);
+      Runner.run(runner, engine);
+    }
+    Matter.Events.on(engine, 'afterUpdate', () => {
+      const moving = Boolean(mouseConstraint.constraint.bodyB)
+        || blocks.some((block) => block.bounceStart !== undefined)
+        || figures.some((figure) => figure.speed > 0.05 || figure.angularSpeed > 0.005);
+      stillUpdates = moving ? 0 : stillUpdates + 1;
+      if (stillUpdates > 60) stopScene();
+    });
+    wakeSceneRef.current = wakeScene;
+    render.canvas.addEventListener('pointerdown', wakeScene);
+    wakeScene();
 
     // Pause/resume animation when tab visibility changes
     const handleVisibility = () => {
-      if (document.hidden) {
-        Render.stop(render);
-        Runner.stop(runner);
-      } else {
-        Render.run(render);
-        Runner.run(runner, engine);
-      }
+      if (document.hidden) stopScene();
+      else wakeScene();
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
@@ -430,6 +451,7 @@ export default function Home() {
         Matter.Body.translate(body, titleShift);
       }
       titlePosition = nextTitlePosition;
+      wakeScene();
     };
     window.addEventListener('resize', handleResize);
 
@@ -440,10 +462,11 @@ export default function Home() {
       render.canvas.removeEventListener('pointerdown', pressBlock);
       render.canvas.removeEventListener('pointermove', pointAtBlock);
       timers.forEach(window.clearTimeout);
+      render.canvas.removeEventListener('pointerdown', wakeScene);
       playAnimationRef.current = null;
+      wakeSceneRef.current = null;
       void audioContext?.close();
-      Render.stop(render);
-      Runner.stop(runner);
+      stopScene();
       Composite.clear(engine.world, false);
       Engine.clear(engine);
       if (render.canvas) render.canvas.remove();
