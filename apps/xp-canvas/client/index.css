@@ -337,6 +337,10 @@ summary {
 	.canvas-stage .tl-collaborator__cursor {
 		transition: transform 40ms linear;
 	}
+	/* In a crowd, a watching student sends one position every 200 ms. */
+	.canvas-stage .student-cursor {
+		transition-duration: 220ms;
+	}
 }
 
 .pencil-hover-preview {

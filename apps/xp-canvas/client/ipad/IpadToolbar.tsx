@@ -34,6 +34,7 @@ import {
 	useRef,
 	useState,
 } from 'react'
+import { ClassCursor } from '../portal/ClassCursor'
 
 const SIDE_TOOLBAR_MEDIA_QUERY = '(min-width: 600px)'
 const IPAD_TOOLS = [
@@ -69,6 +70,7 @@ interface IpadToolbarState {
 const IpadToolbarContext = createContext<IpadToolbarState | null>(null)
 
 export const XP_CANVAS_COMPONENTS: TLComponents = {
+	CollaboratorCursor: ClassCursor,
 	Toolbar: ResponsiveToolbar,
 	InFrontOfTheCanvas: CanvasOverlayControls,
 	ImageToolbar: ImageToolbarWithDelete,
