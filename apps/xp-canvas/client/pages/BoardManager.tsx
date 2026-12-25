@@ -5,6 +5,7 @@ import { closeEditorSession, getEditorSession } from '../access'
 import { boardRequest } from '../boards/api'
 import { BOARD_DRAG, type FolderAction, LibraryShell } from '../boards/LibraryShell'
 import { BoardPreview, useRevealOrder } from '../boards/BoardPreview'
+import { patchLibrary, restoreInLibrary } from '../boards/libraryPatch'
 import { libraryKey, rememberedLibrary, rememberLibrary } from '../boards/useBoardLibrary'
 import { useBoardView } from '../boards/useBoardView'
 import { EditorCodeDialog } from '../components/EditorCodeDialog'
@@ -50,10 +51,15 @@ export default function BoardManager() {
 	}, [key])
 	useEffect(() => { if (isEditor !== null) editorCheck = { key, isEditor, authRequired } }, [key, isEditor, authRequired])
 
+	const latest = useRef(library)
+	latest.current = library
+	// Changes show before the server confirms them, so a library read before or during one is already old.
+	const changes = useRef({ open: 0, made: 0 })
 	const load = useCallback(async (signal?: AbortSignal) => {
+		const { made } = changes.current
 		try {
 			const result = await boardRequest<BoardLibrary>('library', 'GET', undefined, signal)
-			if (!signal?.aborted) { setLibrary(result); setError('') }
+			if (!signal?.aborted && !changes.current.open && changes.current.made === made) { setLibrary(result); setError('') }
 		} catch (cause) { if (!signal?.aborted) setError(message(cause)) }
 		finally { if (!signal?.aborted) setLoading(false) }
 	}, [])
@@ -98,13 +104,24 @@ export default function BoardManager() {
 		const folder = library.folders.find((item) => item.id === folderId)
 		return folder ? `«${folder.name}»` : 'Todos los canvases'
 	}
-	/** Saves a change and, when it has an inverse, offers to undo it for a few seconds. */
+	/** Shows a change at once, saves it and, when it has an inverse, offers to undo it for a few seconds. A refused change goes back. */
 	async function patch(path: string, data: object, undo?: { text: string; data: object }): Promise<boolean> {
+		const before = latest.current
+		changes.current.open++
+		changes.current.made++
+		setLibrary((current) => patchLibrary(current, path, data))
 		try {
-			await boardRequest(path, 'PATCH', data); await load()
+			await boardRequest(path, 'PATCH', data).finally(() => { changes.current.open-- })
 			if (undo) setNotice({ text: undo.text, undo: async () => { await patch(path, undo.data) }, key: Date.now() })
+			await load()
 			return true
-		} catch (cause) { setError(message(cause)); return false }
+		} catch (cause) {
+			setLibrary((current) => restoreInLibrary(current, before, path))
+			setError(message(cause))
+			// A read that arrived meanwhile was dropped. Loading clears the error, so it is set again.
+			void load().then(() => setError(message(cause)))
+			return false
+		}
 	}
 	function moveBoard(board: Board, folderId: string | null) {
 		return patch(`boards/${board.id}`, { folderId }, { text: `«${board.name}» se movió a ${place(folderId)}.`, data: { folderId: board.folderId } })
