@@ -26,7 +26,9 @@ const STAGGER_MS = 40
  */
 const reveal: RevealSpec = {
 	duration: 600,
-	order: ({ unit, reveal, secondary }) => {
+	order: ({ rect, unit, reveal, secondary }) => {
+		// Nobody sees these arrive, and Skullet lays the page out again before each piece it animates.
+		if (rect.top > window.innerHeight || rect.bottom < 0) return null
 		// Una unidad sin tamaño (una imagen que aún no carga, un contenedor vacío) daría un retraso no finito y Element.animate lanza.
 		if (!unit || !(unit.width > 0) || !(unit.height > 0)) return 0
 		const columns = Math.max(Math.round(reveal.width / unit.width), 1)
