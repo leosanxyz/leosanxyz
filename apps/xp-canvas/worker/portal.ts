@@ -33,6 +33,10 @@ async function recheckRooms(env: CanvasEnv) {
 	const { boards } = await (await catalog(env).fetch('http://catalog/api/library?scope=all')).json<BoardLibrary>()
 	await Promise.all(boards.map((board) => env.TLDRAW_DURABLE_OBJECT.get(env.TLDRAW_DURABLE_OBJECT.idFromName(board.id)).revalidatePortalSessions()))
 }
+/** The session is already gone, so whoever leaves need not wait for every canvas to wake up. Each room's alarm also checks once a minute. */
+function recheckRoomsAfter(ctx: Pick<ExecutionContext, 'waitUntil'>, env: CanvasEnv) {
+	ctx.waitUntil(recheckRooms(env).catch(() => { console.warn('Room recheck deferred to the alarms') }))
+}
 async function groupId(value: unknown, env: CanvasEnv): Promise<string | null> {
 	if (value == null || value === '') return null
 	if (typeof value !== 'string' || !await portalDb(env).prepare('SELECT id FROM student_groups WHERE id = ?').bind(value).first()) throw new PortalError(400, 'El grupo no existe.')
@@ -44,7 +48,7 @@ async function readStudent(id: string, env: CanvasEnv) {
 	return student
 }
 
-export async function handlePortalRequest(request: Request, env: CanvasEnv): Promise<Response> {
+export async function handlePortalRequest(request: Request, env: CanvasEnv, ctx: Pick<ExecutionContext, 'waitUntil'>): Promise<Response> {
 	try {
 		const path = new URL(request.url).pathname, method = request.method
 		if (path === '/api/portal/session' && method === 'GET') {
@@ -82,7 +86,7 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 		if (path === '/api/portal/logout' && method === 'POST') {
 			if (session) {
 				await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(session.tokenHash).run()
-				await recheckRooms(env)
+				recheckRoomsAfter(ctx, env)
 			}
 			return json({ user: null }, 200, clearPortalCookie(request))
 		}
@@ -99,7 +103,7 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 				.bind(passwordHash, user.id, user.version).first<UserRow>()
 			if (!updated) throw new PortalError(409, 'La cuenta cambió. Vuelve a iniciar sesión.')
 			await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run()
-			await recheckRooms(env)
+			recheckRoomsAfter(ctx, env)
 			return json({ user: publicUser(updated) }, 200, await createPortalSession(request, updated, env))
 		}
 		if (session.user.mustChangePassword) throw new PortalError(403, 'Cambia tu contraseña antes de continuar.')
