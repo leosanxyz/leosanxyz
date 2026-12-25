@@ -1,3 +1,4 @@
+import { navIntroScript } from '@/utils/navIntro';
 import 'allo-font/friendly';
 import './globals.css';
 import { Nothing_You_Could_Do } from 'next/font/google';
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="es">
       <body className={`${manuscrita.variable} bg-gray-50 text-gray-900 min-h-screen`}>
         <main className="container mx-auto px-4 py-8">{children}</main>
+        <script dangerouslySetInnerHTML={{ __html: navIntroScript }} />
       </body>
     </html>
   );
