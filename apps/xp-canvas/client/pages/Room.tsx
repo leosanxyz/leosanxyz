@@ -41,6 +41,7 @@ import { navigate } from '../navigation'
 import { CANVAS_TOOLS } from '../eraser/PartialEraserTool'
 import { RaiseHandButton } from '../portal/RaiseHandButton'
 import { getCanvasUserPresence } from '../portal/studentPresence'
+import { createWatchingPresence } from '../portal/watchingPresence'
 import { useStudentDraw } from '../portal/useStudentDraw'
 import { ConnectedStudents, ConnectedStudentsToggle } from '../portal/ConnectedStudents'
 import { GachaponContext } from '../gachapon/GachaponContext'
@@ -231,7 +232,11 @@ function CanvasRoom({
 	// tldraw stores the current user as a document record. The server discards that write from
 	// read-only sessions and tldraw retries it immediately, so viewers keep their identity in presence only.
 	const users = useMemo(() => canEdit ? portalUser ? { currentUser: atom('portal user', portalUser) } : undefined : { currentUser: atom<TLUser | null>('viewer', null) }, [canEdit, portalUser])
-	const getUserPresence = useCallback((store: TLStore, fallback: TLUser) => getCanvasUserPresence(store, portalUser ?? fallback), [portalUser])
+	const watching = mode === 'portal' && !canEdit && !questions.canAnswer
+	const getUserPresence = useMemo(() => {
+		const presence = watching ? createWatchingPresence() : getCanvasUserPresence
+		return (store: TLStore, fallback: TLUser) => presence(store, portalUser ?? fallback)
+	}, [portalUser, watching])
 	const store = useSync({ uri: syncUri, assets, shapeUtils: CANVAS_SHAPE_UTILS, users, getUserPresence, onCustomMessageReceived: questions.receive })
 	useEffect(() => { setSyncConnected(store.status === 'synced-remote' && store.connectionStatus === 'online') }, [store])
 
