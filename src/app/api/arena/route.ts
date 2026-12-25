@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { toCardSizedGif } from '@/utils/arenaGif';
 
 const ARENA_API_BASE_URL = 'https://api.are.na/v3';
 const ARENA_ACCESS_TOKEN = process.env.ARENA_ACCESS_TOKEN;
@@ -96,6 +97,7 @@ function extractUniqueImageUrls(allPagesData: ArenaContentsResponse[]) {
         (pageData.data ?? [])
           .map(getArenaImageUrl)
           .filter((url): url is string => Boolean(url))
+          .map(toCardSizedGif)
       )
     )
   );
