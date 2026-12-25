@@ -153,17 +153,19 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 		})
 	}
 
-	private questionPermissions(user: PortalUser): InteractionState {
+	/** `peers` is read once per notice: each one is a socket attachment to decode, and a notice goes to every one of them. */
+	private questionPermissions(user: PortalUser, peers = this.questionPeers()): InteractionState {
 		this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS question_permissions (user_id TEXT PRIMARY KEY)')
 		const ids = this.ctx.storage.sql.exec<{ user_id: string }>('SELECT user_id FROM question_permissions').toArray().map((row) => row.user_id)
 		if (user.role === 'teacher') return { type: 'question-permissions', allowedUserIds: ids }
-		return { type: 'question-permissions', allowedUserIds: ids.filter((id) => id === user.id || this.questionPeers().some((peer) => peer.user.id === id)), bets: myCapsuleBets(this.ctx.storage.sql, user.id), votes: myVotes(this.ctx.storage.sql, user.id) }
+		const connected = new Set(peers.map((peer) => peer.user.id))
+		return { type: 'question-permissions', allowedUserIds: ids.filter((id) => id === user.id || connected.has(id)), bets: myCapsuleBets(this.ctx.storage.sql, user.id), votes: myVotes(this.ctx.storage.sql, user.id) }
 	}
 
 	private broadcastQuestionPermissions() {
-		const room = this.getOrCreateRoom()
-		for (const { attachment, user } of this.questionPeers()) {
-			room.sendCustomMessage(attachment.sessionId, this.questionPermissions(user))
+		const room = this.getOrCreateRoom(), peers = this.questionPeers()
+		for (const { attachment, user } of peers) {
+			room.sendCustomMessage(attachment.sessionId, this.questionPermissions(user, peers))
 		}
 	}
 
