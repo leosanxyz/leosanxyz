@@ -237,10 +237,14 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 				const key = `${value.kind}:${value.subjectId}`
 				if (seen.has(key)) continue
 				seen.add(key)
-				const query = value.kind === 'user' ? "SELECT id FROM users WHERE id = ? AND role = 'student'" : 'SELECT id FROM student_groups WHERE id = ?'
-				if (!await db.prepare(query).bind(value.subjectId).first()) throw new PortalError(400, 'El alumno o grupo ya no existe.')
 				grants.push({ kind: value.kind, subjectId: value.subjectId })
 			}
+			// One query for everyone: with one each, sharing with a whole class one by one kept the teacher waiting.
+			const users = grants.filter((grant) => grant.kind === 'user'), groups = grants.filter((grant) => grant.kind === 'group')
+			const marks = (list: BoardGrant[]) => list.map(() => '?').join(',')
+			const known = grants.length ? await db.prepare(`SELECT id FROM users WHERE role = 'student' AND id IN (${marks(users)}) UNION ALL SELECT id FROM student_groups WHERE id IN (${marks(groups)})`)
+				.bind(...[...users, ...groups].map((grant) => grant.subjectId)).all() : { results: [] }
+			if (known.results.length !== grants.length) throw new PortalError(400, 'El alumno o grupo ya no existe.')
 			await db.batch([
 				db.prepare('DELETE FROM board_grants WHERE board_id = ?').bind(boardId),
 				...grants.map((grant) => db.prepare('INSERT INTO board_grants (board_id, kind, subject_id) VALUES (?, ?, ?)').bind(boardId, grant.kind, grant.subjectId)),
