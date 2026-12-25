@@ -32,22 +32,11 @@
 .connected-students__permission:disabled { opacity: .5; cursor: wait; }
 
 .question-celebration { position: fixed; inset: 0; z-index: 2000; pointer-events: none; overflow: hidden; animation: question-celebration-fade 350ms ease-out 3s both; }
-.question-celebration__particle { position: absolute; top: -120px; display: block; line-height: 1; text-align: center; animation-name: question-confetti-fall; animation-timing-function: linear; animation-fill-mode: both; }
+.question-celebration__rain { display: block; width: 100%; height: 100%; }
 .question-celebration__reduced { display: none; }
-@keyframes question-confetti-fall {
-	0% { transform: translate3d(0, 0, 0) rotate(0deg); }
-	20% { transform: translate3d(calc(var(--drift) * -.3), calc(var(--fall-y) * .07), 0) rotate(calc(var(--spin) * .2)); }
-	40% { transform: translate3d(calc(var(--drift) * .6), calc(var(--fall-y) * .28), 0) rotate(calc(var(--spin) * .4)); }
-	60% { transform: translate3d(calc(var(--drift) * -.2), calc(var(--fall-y) * .62), 0) rotate(calc(var(--spin) * .6)); }
-	76% { transform: translate3d(0, var(--fall-y), 0) rotate(var(--spin)); }
-	86% { transform: translate3d(0, calc(var(--fall-y) - 14px), 0) rotate(calc(var(--spin) + 8deg)); }
-	94% { transform: translate3d(0, var(--fall-y), 0) rotate(var(--spin)); }
-	97% { transform: translate3d(0, calc(var(--fall-y) - 3px), 0) rotate(var(--spin)); }
-	100% { transform: translate3d(0, var(--fall-y), 0) rotate(var(--spin)); }
-}
 @keyframes question-celebration-fade { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-	.question-celebration__particle { display: none; animation: none; }
+	.question-celebration__rain { display: none; }
 	.question-celebration__reduced { display: block; position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; font-size: 84px; }
 }
 
