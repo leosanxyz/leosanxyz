@@ -156,6 +156,8 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
           style={{
             backgroundColor: displayedShape.color,
             clipPath: displayedShape.clipPath,
+            // En el círculo el giro no se ve, y en el teléfono impedía que la portada descansara.
+            animationPlayState: displayedShape === INDICATOR_SHAPES[0] ? "paused" : undefined,
           }}
         />
       </span>
