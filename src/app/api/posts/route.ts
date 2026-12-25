@@ -3,6 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 
+// Los posts solo cambian al publicar: la respuesta se genera al compilar y sale de la CDN.
+export const dynamic = 'force-static';
+
 export async function GET() {
   try {
     const postsDirectory = path.join(process.cwd(), 'content/blog');

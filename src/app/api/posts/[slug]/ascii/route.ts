@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAsciiAnimationForSlug } from '@/utils/gifToAscii';
+import { postSlugs } from '@/utils/postSlugs';
+
+// Los posts solo cambian al publicar: la respuesta se genera al compilar y sale de la CDN.
+export const dynamic = 'force-static';
+export const generateStaticParams = postSlugs;
 
 export async function GET(
   _request: NextRequest,

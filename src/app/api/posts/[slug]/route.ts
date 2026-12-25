@@ -3,6 +3,11 @@ import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 import { hasGifForSlug } from '@/utils/gifToAscii';
+import { postSlugs } from '@/utils/postSlugs';
+
+// Los posts solo cambian al publicar: la respuesta se genera al compilar y sale de la CDN.
+export const dynamic = 'force-static';
+export const generateStaticParams = postSlugs;
 
 function normalizeDate(value: unknown): string | null {
   if (!value) return null;
