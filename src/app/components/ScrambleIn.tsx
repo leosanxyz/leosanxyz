@@ -26,18 +26,19 @@ export default function ScrambleIn({
       return;
     }
 
-    let index = 0;
+    let startedAt: number | undefined;
     let timer: number;
     const scramble = () => {
+      startedAt ??= performance.now();
+      // Sigue al reloj: un equipo lento se salta pasos en vez de alargar la entrada.
+      const elapsed = performance.now() - startedAt;
+      const index = Math.min(letters.length, Math.floor(elapsed / scrambleSpeed));
       const length = Math.min(scrambledLetterCount, letters.length - index);
       const scrambled = Array.from({ length }, () =>
         characters.charAt(Math.floor(Math.random() * characters.length))
       ).join("");
       setDisplay({ index, scrambled });
-      if (index < letters.length) {
-        index++;
-        timer = window.setTimeout(scramble, scrambleSpeed);
-      }
+      if (index < letters.length) timer = window.setTimeout(scramble, scrambleSpeed);
     };
     if (delay) timer = window.setTimeout(scramble, delay);
     else scramble();
