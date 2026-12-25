@@ -8,6 +8,7 @@ import { boardRequest } from '../boards/api'
 import { insertResource } from './insertResource'
 import { uploadLibraryFile } from './files'
 import { ResourceThumbnail } from './ResourceThumbnail'
+import { eachUpload } from './eachUpload'
 import './resources.css'
 
 type FolderDialog = { kind: 'new' | 'rename'; name: string; folder?: ResourceFolder }
@@ -113,7 +114,7 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 		if (files.length > 20) { setError('Elige hasta 20 archivos a la vez.'); return }
 		uploading.current = true; setBusy(true); setError('')
 		const failures: string[] = []
-		for (const file of files) {
+		await eachUpload(files, async (file) => {
 			try {
 				const resource = await uploadLibraryFile(file)
 				if (folderId) {
@@ -122,7 +123,7 @@ export default function ResourceLibrary({ editor, onClose }: { editor: Editor; o
 				}
 				if (mounted.current) setResources((items) => [resource, ...items.filter((item) => item.id !== resource.id)])
 			} catch (cause) { failures.push(`${file.name}: ${errorText(cause)}`) }
-		}
+		})
 		uploading.current = false
 		if (mounted.current) { setBusy(false); setError(failures.join(' · ')) }
 	}
