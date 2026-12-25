@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Nothing+You+Could+Do&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -1623,7 +1621,7 @@ body {
 }
 
 .book-stack-label {
-  font-family: 'Nothing You Could Do', 'Segoe Print', 'Comic Sans MS', sans-serif;
+  font-family: var(--font-manuscrita), 'Segoe Print', 'Comic Sans MS', sans-serif;
   font-size: 1.1rem;
   margin-bottom: 24px;
   text-align: center;
