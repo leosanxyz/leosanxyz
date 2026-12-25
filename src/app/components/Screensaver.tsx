@@ -44,8 +44,9 @@ export default function Screensaver({ darkMode, onClose, closing, onExited }: Sc
       return;
     }
     let active = true;
-    loadReadyArenaImages(count).then(urls => {
-      if (active) setImages(urls);
+    setImages([]);
+    loadReadyArenaImages(count, (url) => {
+      if (active) setImages((current) => [...current, url]);
     }).catch(console.error);
     return () => { active = false; };
   }, [count]);

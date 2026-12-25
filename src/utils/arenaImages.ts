@@ -142,16 +142,19 @@ export function getReadyArenaImages(targetCount: number): string[] | null {
   return ready.slice(0, targetCount);
 }
 
-export async function loadReadyArenaImages(targetCount: number): Promise<string[]> {
+/** Entrega cada imagen en cuanto carga, hasta completar `targetCount`. */
+export async function loadReadyArenaImages(targetCount: number, onReady: (url: string) => void) {
   const images = await getArenaImages();
   const desired = Math.min(targetCount, images.length);
-  const ready = images.filter((url) => decodedImages.has(url)).slice(0, desired);
+  const decoded = images.filter((url) => decodedImages.has(url)).slice(0, desired);
+  decoded.forEach(onReady);
+  let ready = decoded.length;
 
   // Una conexión que se cortó no debe descartar imágenes para el siguiente intento
   failedImages.clear();
   const pending = images.filter((url) => !decodedImages.has(url));
 
-  if (ready.length < desired) {
+  if (ready < desired) {
     await new Promise<void>((resolve) => {
       let loading = 0;
       const loadNext = () => {
@@ -160,19 +163,20 @@ export async function loadReadyArenaImages(targetCount: number): Promise<string[
         loading += 1;
         void preloadSingleImage(url).then((ok) => {
           loading -= 1;
-          if (ok && ready.length < desired) ready.push(url);
-          if (!ok && ready.length < desired) loadNext();
-          if (ready.length >= desired || loading === 0) resolve();
+          if (ok && ready < desired) {
+            ready += 1;
+            onReady(url);
+          }
+          if (!ok && ready < desired) loadNext();
+          if (ready >= desired || loading === 0) resolve();
         });
       };
-      for (let i = desired - ready.length + SPARE_LOADS; i > 0; i--) loadNext();
+      for (let i = desired - ready + SPARE_LOADS; i > 0; i--) loadNext();
     });
   }
 
   // Keep a few reserve images decoded ahead of wall bounces
   warmAdditionalImages(images, 4);
-
-  return ready;
 }
 
 export function pickNextReadyArenaImage(excludeUrls: Set<string>): string | null {
