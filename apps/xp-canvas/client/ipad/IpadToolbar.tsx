@@ -1,3 +1,4 @@
+import { EditingCanvas } from '../boards/EditingCanvas'
 import { GridToggle } from './GridToggle'
 import { ImageToolbarWithDelete, SelectionActions, VideoToolbarWithDelete } from './SelectionActions'
 import { Icon } from '../components/Icon'
@@ -77,6 +78,7 @@ export const XP_CANVAS_COMPONENTS: TLComponents = {
 	QuickActions: ResponsiveQuickActions,
 	StylePanel: ResponsiveStylePanel,
 	LoadingScreen: QuietLoadingScreen,
+	Canvas: EditingCanvas,
 }
 
 /** While the document syncs, the stage stays empty instead of showing tldraw's spinner. */
