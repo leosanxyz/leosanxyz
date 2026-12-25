@@ -63,6 +63,14 @@ function getArenaImageUrl(block: ArenaBlock): string | undefined {
   );
 }
 
+// Are.na no reduce los GIF: los manda en su tamaño original, de varios MB
+function toCardSizedGif(url: string) {
+  return url.replace(
+    /^https:\/\/d2w9rnfcy7mm78\.cloudfront\.net\/(\d+\/original_[0-9a-f]+\.gif)(\?.*)?$/,
+    '/api/arena/gif/$1'
+  );
+}
+
 async function fetchArenaPage(page: number): Promise<ArenaContentsResponse> {
   const response = await fetch(
     `${ARENA_API_BASE_URL}/channels/${ARENA_CHANNEL_SLUG}/contents?per=${FALLBACK_PER_PAGE}&page=${page}&sort=position_desc`,
@@ -105,6 +113,7 @@ function extractUniqueImageUrls(allPagesData: ArenaContentsResponse[]) {
         (pageData.data ?? [])
           .map(getArenaImageUrl)
           .filter((url): url is string => Boolean(url))
+          .map(toCardSizedGif)
       )
     )
   );
