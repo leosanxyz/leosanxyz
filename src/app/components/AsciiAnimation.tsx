@@ -1,4 +1,5 @@
 "use client";
+import { createGlyphRenderer } from "@/utils/glyphRenderer";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { AsciiFrame, AsciiPlayback } from "@/utils/asciiTypes";
 
@@ -154,6 +155,7 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [contextRestores, setContextRestores] = useState(0);
   const darkModeRef = useRef(darkMode);
   darkModeRef.current = darkMode;
   const redrawRef = useRef<(() => void) | null>(null);
@@ -167,6 +169,25 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
     }
     return asciiData;
   }, [asciiData, waitingForGif]);
+
+  // La GPU puede reiniciarse (al suspender el equipo, por ejemplo): se vuelve a preparar el canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const allowRestore = (event: Event) => event.preventDefault();
+    const handleRestored = () => setContextRestores((restores) => restores + 1);
+    canvas.addEventListener("webglcontextlost", allowRestore);
+    canvas.addEventListener("webglcontextrestored", handleRestored);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", allowRestore);
+      canvas.removeEventListener("webglcontextrestored", handleRestored);
+      // El navegador admite unos 16 contextos vivos: se suelta al cerrar el post, no al reusar el canvas
+      window.setTimeout(() => {
+        if (canvas.isConnected) return;
+        canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+      });
+    };
+  }, []);
 
   const themePaletteRef = useRef<[number, number, number, number][]>([]);
   useEffect(() => {
@@ -222,11 +243,19 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
     canvas.style.width = `${canvasW}px`;
     canvas.style.height = `${canvasH}px`;
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
     const baseFont = `500 ${fontSize.toFixed(2)}px "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`;
     const boldFont = `700 ${fontSize.toFixed(2)}px "Geist Mono", "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace`;
+
+    const glyphs = createGlyphRenderer(canvas, {
+      glyphs: ASCII_RAMP,
+      regularFont: baseFont,
+      boldFont,
+      cellHeight: cellH,
+      dpr,
+      capacity: count,
+    });
+    const ctx = glyphs ? null : canvas.getContext("2d");
+    if (!glyphs && !ctx) return;
 
     // Precompute rest positions for every cell
     const baseX = new Float32Array(count);
@@ -536,11 +565,14 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
       const lumaArr = currentFrame.luma;
       const colorArr = currentFrame.color;
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, canvasW, canvasH);
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = baseFont;
+      glyphs?.begin(isDark);
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, canvasW, canvasH);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = baseFont;
+      }
 
       const highlightR = isDark ? 255 : 15;
       const highlightG = isDark ? 255 : 23;
@@ -575,10 +607,13 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
 
         const drawX = baseX[i] + ox[i];
         const drawY = baseY[i] + oy[i];
-        ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
+        const energized = e > 0.12 && !reducedMotion;
+        const scale = energized ? 1 + Math.min(0.24, e * 0.12 + crest * 0.18) : 1;
+        glyphs?.add(charIndex, drawX, drawY, scale, energized && crest > 0.42, cr, cg, cb, alpha);
+        if (!ctx) continue;
 
-        if (e > 0.12 && !reducedMotion) {
-          const scale = 1 + Math.min(0.24, e * 0.12 + crest * 0.18);
+        ctx.fillStyle = `rgba(${cr},${cg},${cb},${alpha.toFixed(2)})`;
+        if (energized) {
           ctx.save();
           ctx.translate(drawX, drawY);
           ctx.scale(scale, scale);
@@ -608,8 +643,9 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
       canvas.removeEventListener("pointermove", handlePointerMove);
       canvas.removeEventListener("pointerleave", handlePointerLeave);
       canvas.removeEventListener("pointerdown", handlePointerDown);
+      glyphs?.dispose();
     };
-  }, [decoded, stageSize.width, stageSize.height]);
+  }, [decoded, stageSize.width, stageSize.height, contextRestores]);
 
   return (
     <div
