@@ -1,13 +1,14 @@
 import { HTMLContainer, useImageOrVideoAsset, type Editor, type TLImageShape } from 'tldraw'
 
 /**
- * Whether a GIF can skip what only an editor needs. tldraw turns the first frame of each one into a PNG for people who
+ * Whether a GIF or an animated WebP can skip what only an editor needs. tldraw turns the first frame of each one into a PNG for people who
  * reduce motion, and reads its transparency to select through it: about 15 ms of blocked page per GIF, on every visit.
  */
 export function isWatchedGif(editor: Editor, { props }: TLImageShape) {
 	if (!editor.getIsReadonly() || props.crop || props.flipX || props.flipY || props.url || editor.user.getAnimationSpeed() === 0) return false
 	const asset = props.assetId ? editor.getAsset(props.assetId) : undefined
-	return asset?.type === 'image' && asset.props.mimeType === 'image/gif' && Boolean(asset.props.src)
+	if (asset?.type !== 'image' || !asset.props.src) return false
+	return asset.props.mimeType === 'image/gif' || asset.props.mimeType === 'image/webp' && asset.props.isAnimated
 }
 
 /** The same markup tldraw shows once a GIF has loaded. */

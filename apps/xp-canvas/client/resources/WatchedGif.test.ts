@@ -9,6 +9,11 @@ const watched = (props: object = {}, { readonly = true, speed = 1, asset = gif a
 
 describe('a GIF in a class someone only watches', () => {
 	it('skips the work of an editor', () => { expect(watched()).toBe(true) })
+	it('treats an animated WebP the same way, and leaves a still one alone', () => {
+		const webp = (isAnimated: boolean) => ({ type: 'image', props: { ...gif.props, mimeType: 'image/webp', isAnimated } })
+		expect(watched({}, { asset: webp(true) })).toBe(true)
+		expect(watched({}, { asset: webp(false) })).toBe(false)
+	})
 	it('stays with tldraw when it can be edited, must not move, or needs more than the image', () => {
 		expect(watched({}, { readonly: false })).toBe(false)
 		expect(watched({}, { speed: 0 })).toBe(false)
