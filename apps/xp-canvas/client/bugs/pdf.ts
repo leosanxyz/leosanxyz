@@ -9,13 +9,15 @@ const slug = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 
 /** Any capture the browser can show becomes a JPEG the PDF can hold, at most 1600 px wide so the file stays light. */
 async function asJpeg(file: BugFile) {
-	const bitmap = await createImageBitmap(await (await fetch(fileUrl(file))).blob())
-	const scale = Math.min(1, 1600 / bitmap.width), canvas = document.createElement('canvas')
-	canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale)
+	// The page already shows these captures, and it reuses an image it holds; `fetch` would download it again.
+	const image = new Image()
+	image.src = fileUrl(file)
+	await image.decode()
+	const scale = Math.min(1, 1600 / image.naturalWidth), canvas = document.createElement('canvas')
+	canvas.width = Math.round(image.naturalWidth * scale); canvas.height = Math.round(image.naturalHeight * scale)
 	const context = canvas.getContext('2d')!
 	context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height)
-	context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-	bitmap.close()
+	context.drawImage(image, 0, 0, canvas.width, canvas.height)
 	return { data: canvas.toDataURL('image/jpeg', 0.85), width: canvas.width, height: canvas.height }
 }
 
