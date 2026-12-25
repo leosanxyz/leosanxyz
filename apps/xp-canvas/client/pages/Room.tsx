@@ -32,6 +32,7 @@ import { restoreVideoPosters } from '../resources/restoreVideoPosters'
 import { uploadLibraryFile } from '../resources/files'
 import type { Board } from '../../shared/boards'
 import { boardRequest } from '../boards/api'
+import { requestBoard } from '../boards/openedBoard'
 import { installThumbnail, thumbnailIsStale } from '../boards/installThumbnail'
 import { EditorCodeDialog } from '../components/EditorCodeDialog'
 import { Icon } from '../components/Icon'
@@ -128,7 +129,7 @@ export function Room({ roomId }: { roomId: string }) {
 
 	useEffect(() => {
 		const abort = new AbortController()
-		void boardRequest<Board>(`boards/${roomId}`, 'GET', undefined, abort.signal).then(setBoard).catch((cause) => { if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : 'No pude abrir el canvas.') })
+		void requestBoard(roomId, abort.signal).then(setBoard).catch((cause) => { if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : 'No pude abrir el canvas.') })
 		return () => abort.abort()
 	}, [roomId])
 

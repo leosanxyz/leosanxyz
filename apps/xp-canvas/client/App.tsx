@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { usePathname, navigate } from './navigation'
-import { isBoardId } from '../shared/boards'
+import { openedBoardId, requestEarly } from './boards/openedBoard'
 import BoardManager from './pages/BoardManager'
 import { PortalProvider, usePortal } from './portal/PortalProvider'
 import { StudentBoards } from './portal/StudentBoards'
@@ -22,6 +22,9 @@ const Room = lazy(loadRoom)
 const Students = lazy(loadStudents)
 const Profile = lazy(loadProfile)
 const Shop = lazy(loadShop)
+
+const opened = openedBoardId(location.pathname)
+if (opened) { requestEarly(opened); void loadRoom().catch(() => {}) }
 
 export function App() {
 	return <SkeletonProvider><Pages /></SkeletonProvider>
@@ -54,7 +57,7 @@ function Routes() {
 	if (path === '/alumnos' && mode === 'portal' && user?.role === 'teacher') return <Students />
 	const student = /^\/alumnos\/([a-f0-9-]{36})\/?$/.exec(path)
 	if (student && mode === 'portal' && user?.role === 'teacher') return <StudentCanvases key={student[1]} studentId={student[1]} />
-	const match = /^\/board\/([^/]+)\/?$/.exec(path)
-	if (!match || !isBoardId(match[1])) return <div className="board-welcome"><h1>Este canvas no existe</h1><button className="xp-primary" onClick={() => navigate('/')}>{user?.role === 'student' ? 'Clases' : 'Mis canvases'}</button></div>
-	return <Room key={match[1]} roomId={match[1]} />
+	const board = openedBoardId(path)
+	if (!board) return <div className="board-welcome"><h1>Este canvas no existe</h1><button className="xp-primary" onClick={() => navigate('/')}>{user?.role === 'student' ? 'Clases' : 'Mis canvases'}</button></div>
+	return <Room key={board} roomId={board} />
 }
