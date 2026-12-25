@@ -73,6 +73,15 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
     return () => movementAnimationRef.current?.cancel();
   }, []);
 
+  // Repite el toque que alguien hizo antes de que cargara React
+  useEffect(() => {
+    const pressed = document.querySelector<HTMLElement>(".morph-list__link[data-pressed]");
+    if (!pressed) return;
+    pressed.removeAttribute("data-pressed");
+    pressed.removeAttribute("data-loading");
+    pressed.click();
+  }, []);
+
   const selectItem = (index: number, element: HTMLElement) => {
     const nextY = element.offsetTop + element.offsetHeight / 2;
     const indicator = indicatorRef.current;
