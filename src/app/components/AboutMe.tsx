@@ -105,7 +105,7 @@ const AboutMe: React.FC<AboutMeProps> = ({ darkMode, onGoToBooks }) => {
         <div className="about-steve-wrap">
             <img
                 className="about-steve-img"
-                src={encodeURI('/img/steve.png')}
+                src={encodeURI('/img/steve.webp')}
                 alt=""
                 decoding="async"
             />
