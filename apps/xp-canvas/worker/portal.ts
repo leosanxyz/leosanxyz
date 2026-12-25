@@ -257,13 +257,12 @@ export async function handlePortalRequest(request: Request, env: CanvasEnv): Pro
 }
 
 async function canReadAsset(request: Request, uploadId: string, session: AuthSession, env: CanvasEnv) {
-	const allowed = await allowedBoardIds(session, env)
 	const url = new URL(request.url)
 	let hint = url.searchParams.get('boardId')
 	if (!hint) {
 		try { hint = /^\/board\/([^/]+)/.exec(new URL(request.headers.get('referer') ?? '').pathname)?.[1] ?? null } catch { /* Direct download: inspect granted rooms. */ }
 	}
-	const candidates = hint ? await canReadBoard(session, hint, env) ? [hint] : [] : [...allowed]
+	const candidates = hint ? await canReadBoard(session, hint, env) ? [hint] : [] : await allowedBoardIds(session, env)
 	for (const id of candidates) {
 		const board = await readBoard(env, id)
 		if (!board || board.trashedAt) continue

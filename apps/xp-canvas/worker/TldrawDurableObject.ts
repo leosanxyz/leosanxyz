@@ -13,7 +13,8 @@ import { AutoRouter, error, IRequest } from 'itty-router'
 import { type CanvasEnv, editorAuthRequired, INTERNAL_ROLE_HEADER } from './access'
 import { canvasSchema as schema, emptyMailboxes } from './boardSnapshot'
 import { canReadBoard, portalEnabled, PORTAL_IDENTITY_HEADER, sessionByHash } from './portalAuth'
-import { bindPresence, documentReferencesAsset } from './portalPresence'
+import { bindPresence } from './portalPresence'
+import { UploadReferences } from './uploadReferences'
 import { readBoard } from './boards'
 import { boardOpenFor } from '../shared/boards'
 import type { PortalUser } from '../shared/portal'
@@ -51,6 +52,7 @@ function getAttachment(ws: WebSocket): SocketAttachment | null {
 // stay alive at the Cloudflare layer.
 export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 	private room: TLSocketRoom<TLRecord, void> | null = null
+	private uploads: UploadReferences | null = null
 	private gachaBusy = new Set<string>()
 	private capsuleBusy = new Set<string>()
 	private pointsFlush: Promise<void> | null = null
@@ -390,7 +392,8 @@ export class TldrawDurableObject extends DurableObject<CanvasEnv> {
 
 	referencesAsset(uploadId: string): boolean {
 		if (!/^[a-zA-Z0-9_-]{12,64}$/.test(uploadId)) return false
-		return documentReferencesAsset(this.getOrCreateRoom().getCurrentSnapshot().documents, uploadId)
+		this.uploads ??= new UploadReferences(this.getOrCreateRoom().storage)
+		return this.uploads.allows(uploadId)
 	}
 
 	async revalidatePortalSessions() {
