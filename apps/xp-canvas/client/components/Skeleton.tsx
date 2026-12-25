@@ -59,6 +59,12 @@ export const SAMPLE_AGENTS: AgentGrant[] = [{ id: 'sample', client: 'Codex', cre
 
 export { Skeleton }
 
+/**
+ * The `id` for a list of cards. Skullet remembers shapes of up to 20 KB, about nine cards. Past that it still copies the
+ * whole list after every change, only to throw it away, and Chrome never frees a copy that had images. An empty `id` copies nothing.
+ */
+export const listId = (id: string, cards: number) => cards > 8 ? '' : id
+
 /** A dialog's student checklist while the roster loads, for `<Skeleton loading>`. */
 export function SampleChecklist({ className }: { className: string }) {
 	return <div className={className}>{SAMPLE_ROSTER.students.map((student) => <label key={student.id}><input type="checkbox" />{student.name}</label>)}</div>
@@ -86,7 +92,7 @@ export function PageSkeleton({ children, className, leaveDelay = 0, hold, label 
 }
 
 /** Skullet's shimmer never ends, and the browser keeps animating a shape after it leaves the page. */
-function stopShimmer(element: HTMLElement) {
+export function stopShimmer(element: HTMLElement) {
 	const animations = element.getAnimations({ subtree: true })
 	for (const layer of element.querySelectorAll('[skullet-layer]')) animations.push(...layer.shadowRoot?.getAnimations() ?? [])
 	for (const animation of animations) animation.cancel()

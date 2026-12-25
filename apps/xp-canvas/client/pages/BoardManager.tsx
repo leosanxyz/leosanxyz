@@ -10,7 +10,7 @@ import { useBoardView } from '../boards/useBoardView'
 import { EditorCodeDialog } from '../components/EditorCodeDialog'
 import { Icon } from '../components/Icon'
 import { Modal } from '../components/Modal'
-import { LibrarySkeleton, SAMPLE_BOARDS, Skeleton } from '../components/Skeleton'
+import { LibrarySkeleton, listId, SAMPLE_BOARDS, Skeleton } from '../components/Skeleton'
 import { navigate, openCanvas } from '../navigation'
 import '../boards/boards.css'
 import { usePortal } from '../portal/PortalProvider'
@@ -198,7 +198,7 @@ export default function BoardManager() {
 					<button className="xp-icon-button board-new" aria-label="Nuevo canvas" title="Nuevo canvas" disabled={busy} onClick={() => void createBoard()}><Icon name="plus" /></button>
 		</>}>
 			{error && <p className="xp-error board-error" role="alert">{error}</p>}
-			<Skeleton data={loading && !boards.length ? null : boards} id="library" sample={SAMPLE_BOARDS} label="Cargando canvases">{(boards) => <div className="board-grid">
+			<Skeleton data={loading && !boards.length ? null : boards} id={listId('library', library.boards.length)} sample={SAMPLE_BOARDS} label="Cargando canvases">{(boards) => <div className="board-grid">
 				{boards.map((board, index) => <article className="board-card" key={board.id} data-board-id={board.id} draggable={!board.trashedAt} onDragStart={(event) => event.dataTransfer.setData(BOARD_DRAG, board.id)}>
 					<button className="board-card-open" disabled={Boolean(board.trashedAt)} onClick={() => openCanvas(board)} aria-label={`Abrir ${board.name}`}>
 						<BoardPreview board={board} index={index} order={thumbnails} />
