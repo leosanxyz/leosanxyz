@@ -1,6 +1,7 @@
 import type { Editor } from 'tldraw'
 import type { Board } from '../../shared/boards'
 import { boardRequest } from './api'
+import { renderPreview } from './renderPreview'
 
 const MIN_SPACING = 10_000, MAX_SPACING = 60_000
 
@@ -11,20 +12,24 @@ export const thumbnailIsStale = (board: Pick<Board, 'thumbnailAt' | 'updatedAt'>
 export function installThumbnail(editor: Editor, boardId: string, stale: boolean) {
 	let timer = 0, active = true, busy = false, dirty = stale, touched = false, retried = false, lastRender = 0, spacing = MIN_SPACING
 	const abort = new AbortController()
+	// Finger navigation is handled outside the drawing tool's pointing state.
+	const drawing = () => editor.inputs.getIsPointing() || editor.getCameraState() === 'moving' || editor.getContainer().dataset.fingerNavigating === 'true'
+	/** Gives the page back to the pencil, and holds the preview while someone draws or moves the canvas. */
+	const calm = async () => {
+		do await new Promise((resolve) => setTimeout(resolve, 30)); while (active && !editor.isDisposed && drawing())
+		return active && !editor.isDisposed
+	}
 	async function render() {
 		timer = 0
 		if (!active || editor.isDisposed || busy || !dirty) return
-		// Finger navigation is handled outside the drawing tool's pointing state.
-		if (editor.inputs.getIsPointing() || editor.getCameraState() === 'moving' || editor.getContainer().dataset.fingerNavigating === 'true') { schedule(); return }
+		if (drawing()) { schedule(); return }
 		busy = true; dirty = false; touched = false
 		try {
-			const started = performance.now()
-			const ids = [...editor.getCurrentPageShapeIds()]
-			let blob: Blob | null
-			if (ids.length) {
-				const bounds = editor.getCurrentPageBounds()
-				const scale = bounds ? Math.min(1, 640 / (bounds.w + 48), 400 / (bounds.h + 48)) : 1
-				blob = (await editor.toImage(ids, { format: 'png', scale, pixelRatio: 1, padding: 24, background: true })).blob
+			let blob: Blob | null, cost = 0, slowest = 0
+			if (editor.getCurrentPageShapeIds().size) {
+				const preview = await renderPreview(editor, calm)
+				if (!preview) return
+				;({ blob, cost, slowest } = preview)
 			} else {
 				const canvas = document.createElement('canvas')
 				canvas.width = 640; canvas.height = 400
@@ -32,11 +37,10 @@ export function installThumbnail(editor: Editor, boardId: string, stale: boolean
 				context.fillStyle = '#fff'; context.fillRect(0, 0, 640, 400)
 				blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
 			}
-			// Rendering a full board blocks drawing for seconds, so its previews come less often.
-			const cost = performance.now() - started
+			// A full board is expensive to draw, so its previews come less often.
 			spacing = Math.min(MAX_SPACING, Math.max(MIN_SPACING, 20 * cost))
 			// Past this delay tldraw draws the board without its slow images: try once more before saving that.
-			if (cost >= editor.options.maxExportDelayMs && !retried) { retried = true; dirty = true }
+			if (slowest >= editor.options.maxExportDelayMs && !retried) { retried = true; dirty = true }
 			else if (blob && active && blob.size <= 512 * 1024) {
 				const response = await fetch(`/api/boards/${boardId}/thumbnail`, { method: 'PUT', body: blob, headers: { 'content-type': 'image/png' }, signal: abort.signal })
 				if (!response.ok) throw new Error(`Preview upload failed: ${response.status}`)
