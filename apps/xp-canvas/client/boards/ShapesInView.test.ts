@@ -1,25 +1,26 @@
 import { atom, Box, computed, react, type Editor, type TLShape, type TLShapeId } from 'tldraw'
 import { describe, expect, it } from 'vitest'
-import { mountShapesInView } from './WatchingCanvas'
+import { mountShapesInView } from './ShapesInView'
 
 /** A row of shapes 100 apart, with the parts of the editor this uses. The view is 1000 wide, so what is within 500 is near. */
-function room(count: number, type = (_i: number) => 'draw') {
+function room(count: number, type = (_i: number) => 'draw', lazy = ['draw', 'image']) {
 	const id = (i: number) => `shape:${String(i).padStart(4, '0')}` as TLShapeId
 	const shape = (i: number, props = {}) => ({ id: id(i), type: type(i), parentId: 'page:page', x: i * 100, opacity: 1, props }) as unknown as TLShape
-	const shapes = new Map(Array.from({ length: count }, (_, i) => [id(i), atom(id(i), shape(i))])), ids = atom('ids', [...shapes.keys()]), x = atom('x', 0), camera = atom('camera', 'idle')
+	const shapes = new Map(Array.from({ length: count }, (_, i) => [id(i), atom(id(i), shape(i))])), ids = atom('ids', [...shapes.keys()]), x = atom('x', 0), camera = atom('camera', 'idle'), selected = atom('selected', [] as TLShapeId[]), erasing = atom('erasing', [] as TLShapeId[])
 	const editor = {
 		getCurrentPageId: () => 'page:page', getSortedChildIdsForParent: (parent: string) => parent === 'page:page' ? ids.get() : [], getCameraState: () => camera.get(),
+		getSelectedShapeIds: () => selected.get(), getEditingShapeId: () => null, getErasingShapeIds: () => erasing.get(),
 		getShape: (key: TLShapeId) => shapes.get(key)?.get(), store: { unsafeGetWithoutCapture: (key: TLShapeId) => shapes.get(key)?.__unsafe__getWithoutCapture() },
 		getViewportPageBounds: () => new Box(x.get(), 0, 1000, 800), getShapeIdsInsideBounds: (box: Box) => new Set(ids.get().filter((key) => { const at = shapes.get(key)!.get().x; return at >= box.minX && at <= box.maxX })),
 	} as unknown as Editor
 	const everything = computed('everything', () => ids.get().map((key, i) => ({ id: key, shape: shapes.get(key)!.get(), util: null, index: 100 + i, backgroundIndex: i, opacity: shapes.get(key)!.get().opacity })))
 	editor.getRenderingShapes = (() => everything.get()) as unknown as Editor['getRenderingShapes']
-	mountShapesInView(editor)
+	mountShapesInView(editor, new Set(lazy))
 	const mounted = () => editor.getRenderingShapes().map((item) => Number(item.id.slice(6)))
-	return { editor, mounted, x, camera, ids, set: (i: number, props: object) => shapes.get(id(i))!.set(shape(i, props)) }
+	return { editor, mounted, x, camera, ids, selected, erasing, id, set: (i: number, props: object) => shapes.get(id(i))!.set(shape(i, props)) }
 }
 
-describe('the canvas of someone who watches', () => {
+describe('the shapes in view', () => {
 	it('mounts what is near the view, with the order and depth of the whole page', () => {
 		const { editor, mounted } = room(100)
 		expect(mounted()).toEqual(Array.from({ length: 16 }, (_, i) => i))
@@ -45,5 +46,13 @@ describe('the canvas of someone who watches', () => {
 		set(5, { text: 'cerca' }); expect(updates).toBe(1)
 		ids.set(ids.get().slice(1)); expect(updates).toBe(2)
 		stop()
+	})
+	it('keeps what is selected, wherever it is, and fades what is being erased', () => {
+		const { editor, mounted, selected, erasing, id } = room(100)
+		selected.set([id(70)]); erasing.set([id(2)])
+		expect(mounted()).toContain(70)
+		expect(editor.getRenderingShapes().slice(1, 3).map((item) => item.opacity)).toEqual([1, 0.32])
+		selected.set([])
+		expect(mounted()).not.toContain(70)
 	})
 })
