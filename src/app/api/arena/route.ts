@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { toCardSizedGif } from '@/utils/arenaGif';
 
 const ARENA_API_BASE_URL = 'https://api.are.na/v3';
 const ARENA_ACCESS_TOKEN = process.env.ARENA_ACCESS_TOKEN;
@@ -60,14 +61,6 @@ function getArenaImageUrl(block: ArenaBlock): string | undefined {
     block.image?.original?.url ??
     block.image?.src ??
     block.image?.url
-  );
-}
-
-// Are.na no reduce los GIF: los manda en su tamaño original, de varios MB
-function toCardSizedGif(url: string) {
-  return url.replace(
-    /^https:\/\/d2w9rnfcy7mm78\.cloudfront\.net\/(\d+\/original_[0-9a-f]+\.gif)(\?.*)?$/,
-    '/api/arena/gif/$1'
   );
 }
 
