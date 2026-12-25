@@ -5,6 +5,18 @@
 @tailwind utilities;
  
 /* Puedes agregar estilos globales personalizados aquí */
+
+/* Para el texto del sitio basta esta versión reducida, tres veces más ligera. Se declara después
+   de allo-font, que queda de respaldo para los caracteres fuera del rango. */
+@font-face {
+  font-family: 'Allo';
+  src: url('./fonts/AlloSitio.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+20-7E, U+A0-FF, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2190, U+2192;
+}
+
 body {
   font-family: 'Allo', system-ui, sans-serif;
 }
