@@ -184,6 +184,7 @@ export default function MorphingHoverList<T extends MorphingHoverItem>({
             className="morph-list__item"
             key={item.id}
             onPointerEnter={(event) => handlePointerEnter(event, index)}
+            onPointerDown={() => onItemHover?.(item)}
             onFocus={(event) => {
               selectItem(index, event.currentTarget);
               onItemHover?.(item);
