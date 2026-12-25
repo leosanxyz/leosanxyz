@@ -1,6 +1,8 @@
 import { useSync } from '@tldraw/sync'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 import {
+	getDefaultCdnBaseUrl,
 	Editor,
 	atom,
 	createUserId,
@@ -81,6 +83,8 @@ const TLDRAW_ASSET_URLS = {
 		es: '/translations/es.json',
 	},
 } satisfies TLUiAssetUrlOverrides
+// tldraw draws no shape until it has its handwriting font, and only asks for it once the document has arrived.
+preload(`${getDefaultCdnBaseUrl()}/fonts/Shantell_Sans-Informal_Regular.woff2`, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
 
 function TeacherOnTheCanvas() { return <><ObsLiveBorder /><ObsChapters /></> }
 const TEACHER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, SharePanel: null, OnTheCanvas: TeacherOnTheCanvas }
