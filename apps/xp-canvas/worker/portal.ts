@@ -1,6 +1,6 @@
 import type { CanvasEnv } from './access'
 import { isSameOrigin, isValidRoomId } from './access'
-import { catalog, readBoard } from './boards'
+import { catalog, readBoard, requestBoard } from './boards'
 import type { Board, BoardLibrary } from '../shared/boards'
 import { studentLibrary } from './studentLibrary'
 import { isBoardId } from '../shared/boards'
@@ -275,7 +275,7 @@ async function canReadAsset(request: Request, uploadId: string, session: AuthSes
 	}
 	const candidates = hint ? await canReadBoard(session, hint, env) ? [hint] : [] : await allowedBoardIds(session, env)
 	for (const id of candidates) {
-		const board = await readBoard(env, id)
+		const board = await requestBoard(request, env, id)
 		if (!board || board.trashedAt) continue
 		if (await env.TLDRAW_DURABLE_OBJECT.get(env.TLDRAW_DURABLE_OBJECT.idFromName(id)).referencesAsset(uploadId)) return true
 	}
@@ -309,7 +309,7 @@ export async function portalGate(request: Request, env: CanvasEnv): Promise<Resp
 		return json({ ...classes, boards: [...classes.boards, ...own.boards] })
 	}
 	const board = /^\/api\/(?:boards|connect)\/([^/]+)(?:\/thumbnail)?$/.exec(path)
-	if (board && isBoardId(board[1]) && await canReadBoard(session, board[1], env)) return undefined
+	if (board && isBoardId(board[1]) && await canReadBoard(session, board[1], env, requestBoard(request, env, board[1]))) return undefined
 	const asset = /^\/api\/uploads\/([a-zA-Z0-9_-]{10,100})$/.exec(path)
 	if (asset && await canReadAsset(request, asset[1], session, env)) return undefined
 	return json({ error: 'Este recurso no está disponible para tu cuenta.' }, 404)

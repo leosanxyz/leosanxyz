@@ -13,7 +13,7 @@ import {
 } from './access'
 import { handleAssetDownload, handleAssetUpload } from './assetUploads'
 import { listResources, removeResource, saveEmoji, saveExistingResource, moveResource, saveResourcePreview } from './resources'
-import { handleLibraryRequest, handleBoardRequest, handleThumbnail, readBoard } from './boards'
+import { handleLibraryRequest, handleBoardRequest, handleThumbnail, requestBoard } from './boards'
 import { handlePortalRequest, portalGate } from './portal'
 import { getPortalSession, portalEnabled, PORTAL_IDENTITY_HEADER } from './portalAuth'
 import { handleQuestionInteraction } from './questions'
@@ -99,7 +99,7 @@ const router = AutoRouter<IRequest, [env: CanvasEnv, ctx: ExecutionContext]>({
 	})
 	.get('/api/connect/:roomId', async (request, env) => {
 		if (!isValidRoomId(request.params.roomId)) return error(404, 'Room not found')
-		const board = await readBoard(env, request.params.roomId)
+		const board = await requestBoard(request, env, request.params.roomId)
 		if (!board || !boardOpenFor(board, portalEnabled(env) ? (await getPortalSession(request, env))?.user.role : undefined)) return error(404, 'Room not found')
 		if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
 			return error(426, 'WebSocket upgrade required')
