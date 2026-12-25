@@ -32,7 +32,7 @@ import { restoreVideoPosters } from '../resources/restoreVideoPosters'
 import { uploadLibraryFile } from '../resources/files'
 import type { Board } from '../../shared/boards'
 import { boardRequest } from '../boards/api'
-import { installThumbnail } from '../boards/installThumbnail'
+import { installThumbnail, thumbnailIsStale } from '../boards/installThumbnail'
 import { EditorCodeDialog } from '../components/EditorCodeDialog'
 import { Icon } from '../components/Icon'
 import { CanvasSkeleton, ResourcesSkeleton, useReveal } from '../components/Skeleton'
@@ -170,6 +170,7 @@ function CanvasRoom({
 }) {
 	const roomId = board.id
 	const { mode, user } = usePortal()
+	const [staleThumbnail] = useState(() => thumbnailIsStale(board))
 	const [editor, setEditor] = useState<Editor | null>(null)
 	// The canvas stays hidden until tldraw mounts, then fades in.
 	const stageReveal = useReveal(Boolean(editor)) ?? (editor ? undefined : 'pending')
@@ -268,8 +269,8 @@ function CanvasRoom({
 
 	useEffect(() => {
 		if (!editor || !canEdit) return
-		return installThumbnail(editor, roomId)
-	}, [editor, canEdit, roomId])
+		return installThumbnail(editor, roomId, staleThumbnail)
+	}, [editor, canEdit, roomId, staleThumbnail])
 	useEffect(() => {
 		if (!editor || !isEditor) return
 		return restoreVideoPosters(editor)
