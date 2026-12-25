@@ -1,17 +1,12 @@
 "use client";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { AsciiAnimationData } from "@/utils/asciiTypes";
+import type { AsciiFrame, AsciiPlayback } from "@/utils/asciiTypes";
 
 interface AsciiAnimationProps {
   darkMode: boolean;
-  asciiData?: AsciiAnimationData | null;
+  asciiData?: AsciiPlayback | null;
   hasGif?: boolean;
   postTitle?: string;
-}
-
-interface DecodedFrame {
-  luma: Uint8Array;
-  color: Uint8Array;
 }
 
 interface Wave {
@@ -53,15 +48,6 @@ const FALLBACK_ART: string[][] = [
     "         d  b         ",
   ],
 ];
-
-function decodeBase64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
   const rn = r / 255;
@@ -134,11 +120,11 @@ function buildFallbackData(): {
   rows: number;
   frameDelay: number;
   palette: [number, number, number][];
-  frames: DecodedFrame[];
+  frames: AsciiFrame[];
 } {
   const rows = FALLBACK_ART[0].length;
   const cols = FALLBACK_ART[0][0].length;
-  const frames: DecodedFrame[] = FALLBACK_ART.map((lines) => {
+  const frames: AsciiFrame[] = FALLBACK_ART.map((lines) => {
     const luma = new Uint8Array(cols * rows);
     const color = new Uint8Array(cols * rows);
     for (let r = 0; r < rows; r++) {
@@ -179,16 +165,7 @@ const AsciiAnimation: React.FC<AsciiAnimationProps> = ({
     if (!asciiData || asciiData.frames.length === 0) {
       return buildFallbackData();
     }
-    return {
-      cols: asciiData.cols,
-      rows: asciiData.rows,
-      frameDelay: asciiData.frameDelay,
-      palette: asciiData.palette,
-      frames: asciiData.frames.map((frame) => ({
-        luma: decodeBase64ToBytes(frame.luma),
-        color: decodeBase64ToBytes(frame.color),
-      })),
-    };
+    return asciiData;
   }, [asciiData, waitingForGif]);
 
   const themePaletteRef = useRef<[number, number, number, number][]>([]);
