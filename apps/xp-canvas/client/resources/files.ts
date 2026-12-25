@@ -1,5 +1,6 @@
 import { uniqueId } from 'tldraw'
 import { fileKind, getFileMime, MAX_FILE_BYTES, MAX_IMAGE_BYTES, type Resource } from '../../shared/resources'
+import { lightenGif } from './lightGif'
 import { videoPreview } from './videoPreview'
 
 export async function uploadFile(file: File, options: { save?: boolean; w?: number; h?: number; previewId?: string } = {}) {
@@ -25,7 +26,8 @@ export async function uploadFile(file: File, options: { save?: boolean; w?: numb
 	return (await response.json() as { resource: Resource }).resource
 }
 
-export async function uploadLibraryFile(file: File) {
+export async function uploadLibraryFile(original: File) {
+	const file = getFileMime(original) === 'image/gif' && original.size <= MAX_FILE_BYTES ? await lightenGif(original) : original
 	const mime = getFileMime(file)
 	const kind = fileKind(mime)
 	const limit = kind === 'image' ? MAX_IMAGE_BYTES : MAX_FILE_BYTES
