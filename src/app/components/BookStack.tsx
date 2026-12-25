@@ -1,4 +1,5 @@
 import React from 'react';
+import Image from 'next/image';
 import { books } from '@/data/books';
 
 interface BookStackProps {
@@ -37,11 +38,13 @@ const BookStack: React.FC<BookStackProps> = ({ onGoToBooks, darkMode }) => {
             style={{ zIndex: 4 - index }}
           >
             <span className={`book-stack-cover ${darkMode ? 'book-stack-cover--dark' : ''}`}>
-              <img
+              <Image
                 src={book.cover}
                 alt={book.title}
+                fill
+                sizes="(max-width: 425px) 32vw, 136px"
+                loading="eager"
                 className="book-stack-img"
-                decoding="async"
               />
               <span className="book-stack-spine" />
             </span>
