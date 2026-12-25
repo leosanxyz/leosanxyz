@@ -75,6 +75,7 @@ import { VotacionContext } from '../votacion/VotacionContext'
 import type { VotacionReply, VotacionShape, VoteChoice } from '../../shared/votacionShape'
 import { ObsContext, useObs } from '../obs/useObs'
 import { ObsChapters, ObsLiveBorder, SongCard } from '../obs/ObsChapters'
+import { WatchingCanvas } from '../boards/WatchingCanvas'
 
 const ResourceLibrary = lazy(() => import('../resources/ResourceLibrary'))
 const EmojiPicker = lazy(() => import('../emojis/EmojiPicker'))
@@ -87,7 +88,7 @@ const TLDRAW_ASSET_URLS = {
 
 function TeacherOnTheCanvas() { return <><ObsLiveBorder /><ObsChapters /></> }
 const TEACHER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, SharePanel: null, OnTheCanvas: TeacherOnTheCanvas }
-const STUDENT_COMPONENTS = { ...XP_CANVAS_COMPONENTS, Toolbar: StudentToolbar, UserPresenceEditor: null, SharePanel: null }
+const STUDENT_COMPONENTS = { ...XP_CANVAS_COMPONENTS, Canvas: WatchingCanvas, Toolbar: StudentToolbar, UserPresenceEditor: null, SharePanel: null }
 const OWNER_COMPONENTS = { ...XP_CANVAS_COMPONENTS, UserPresenceEditor: null, SharePanel: null }
 
 // tldraw re-renders zoom-dependent styles once per gesture only on pages with more shapes than this. A class canvas has fewer.
