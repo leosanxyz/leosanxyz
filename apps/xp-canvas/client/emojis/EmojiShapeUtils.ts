@@ -1,6 +1,9 @@
+import { createElement } from 'react'
 import { ImageShapeUtil, TextShapeUtil, type TLImageShape, type TLTextShape } from 'tldraw'
+import { isWatchedGif, WatchedGif } from '../resources/WatchedGif'
 
 export class CanvasImageShapeUtil extends ImageShapeUtil {
+	override component(shape: TLImageShape) { return isWatchedGif(this.editor, shape) ? createElement(WatchedGif, { shape }) : super.component(shape) }
 	override canEdit(...args: Parameters<ImageShapeUtil['canEdit']>) { return !args[0].meta.emoji && super.canEdit(...args) }
 	override canCrop(shape: TLImageShape) { return !shape.meta.emoji && super.canCrop(shape) }
 	// A truthy no-op consumes double-click; otherwise Select creates a new text box.
