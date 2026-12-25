@@ -4,6 +4,7 @@ import {
 	SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { releaseSharedTextures } from '../components/sharedTextures'
 
 // Misma paleta que el gachapon.
 const COLORS = { body: '#ff8a6e', door: '#ff977e', trim: '#e9694f', slot: '#6b3b35', gold: '#ffc54a', post: '#d3a676', paper: '#fffdf7', seal: '#e9694f' }
@@ -176,6 +177,7 @@ export function createMailboxScene(canvas: HTMLCanvasElement, width: number, hei
 			camera.updateProjectionMatrix()
 		},
 		dispose() {
+			releaseSharedTextures(renderer, scene)
 			scene.traverse((object) => {
 				if (!(object instanceof Mesh)) return
 				object.geometry.dispose()
