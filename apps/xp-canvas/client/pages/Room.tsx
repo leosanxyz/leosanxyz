@@ -20,6 +20,7 @@ import {
 	SnapHoldButton,
 	XP_CANVAS_COMPONENTS,
 } from '../ipad/IpadToolbar'
+import { installFollowing } from '../boards/installFollowing'
 import { createMultiplayerAssetStore, MAX_ASSET_BYTES } from '../multiplayerAssetStore'
 import { PencilHoverPreview } from '../pencil/PencilHoverPreview'
 import { installQuickShape } from '../quickShape/installQuickShape'
@@ -284,6 +285,8 @@ function CanvasRoom({
 		if (!editor || !isEditor || !quickShape) return
 		return installQuickShape(editor, () => quickShape, () => snapHeldRef.current)
 	}, [editor, isEditor, quickShape])
+
+	useEffect(() => editor ? installFollowing(editor) : undefined, [editor])
 
 	useEffect(() => {
 		if (!editor || canEdit) return
