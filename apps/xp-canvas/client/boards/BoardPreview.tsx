@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SkeletonBox } from 'skullet/react'
 import type { Board } from '../../shared/boards'
 import { Icon } from '../components/Icon'
+import { stopShimmer } from '../components/shimmer'
 
 const STAGGER_MS = 60
 /** As long as the skeletons' own cascade. The ones before may be far from the view, where the browser never downloads them. */
@@ -47,12 +48,16 @@ export function useRevealOrder() {
 	return useState(() => new RevealOrder())[0]
 }
 
+/** The crossfade in `boards.css`. */
+const FADE_MS = 400
+
 /**
  * Card preview. While the thumbnail downloads, the preview keeps a skeleton block; then the image
  * crossfades over it, in card order. An image already complete when it mounts shows at once.
  */
 export function BoardPreview({ board, index, order }: { board: Board; index: number; order: RevealOrder }) {
 	const image = useRef<HTMLImageElement>(null)
+	const preview = useRef<HTMLDivElement>(null)
 	const reveal = useRef<ReturnType<RevealOrder['add']>>(null)
 	const [shown, setShown] = useState(false)
 	// The first render is an empty frame, so a skeleton's reveal fades the whole preview in as one piece.
@@ -69,9 +74,19 @@ export function BoardPreview({ board, index, order }: { board: Board; index: num
 		if (image.current?.complete && image.current.naturalWidth) entry.shownAtOnce()
 		return () => { entry.remove(); reveal.current = null }
 	}, [order, index, src, filled])
+	// The shimmer never ends on its own: it would run behind the image, and after the card is gone, for as long as the page lives.
+	useEffect(() => {
+		if (!shown) return
+		const timer = setTimeout(() => { if (preview.current) stopShimmer(preview.current) }, FADE_MS)
+		return () => clearTimeout(timer)
+	}, [shown])
+	useLayoutEffect(() => {
+		const element = preview.current
+		return () => { if (element) stopShimmer(element) }
+	}, [filled, src])
 	if (!filled) return <div className="board-card-preview" />
 	if (!src) return <div className="board-card-preview"><Icon name="boards" size={44} /></div>
-	return <div className="board-card-preview" data-loading={!shown || undefined}>
+	return <div ref={preview} className="board-card-preview" data-loading={!shown || undefined}>
 		<SkeletonBox className="board-card-placeholder" width="100%" height="100%" radius={0} />
 		<img ref={image} src={src} alt="" loading="lazy" decoding="async" draggable={false}
 			onLoad={() => reveal.current?.loaded()} onError={() => reveal.current?.loaded()} />

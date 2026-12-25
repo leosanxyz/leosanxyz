@@ -5,6 +5,7 @@ import type { Board } from '../../shared/boards'
 import type { AgentGrant, PortalSession, Roster } from '../../shared/portal'
 import { canvasHint, usePathname } from '../navigation'
 import { Icon } from './Icon'
+import { stopShimmer } from './shimmer'
 import { XpLogo } from './XpLogo'
 import '../boards/boards.css'
 import '../resources/resources.css'
@@ -61,6 +62,12 @@ export const SAMPLE_AGENTS: AgentGrant[] = [{ id: 'sample', client: 'Codex', cre
 
 export { Skeleton }
 
+/**
+ * The `id` for a list of cards. Skullet remembers shapes of up to 20 KB, about nine cards. Past that it still copies the
+ * whole list after every change, only to throw it away, and Chrome never frees a copy that had images. An empty `id` copies nothing.
+ */
+export const listId = (id: string, cards: number) => cards > 8 ? '' : id
+
 /** A dialog's student checklist while the roster loads, for `<Skeleton loading>`. */
 export function SampleChecklist({ className }: { className: string }) {
 	return <div className={className}>{SAMPLE_ROSTER.students.map((student) => <label key={student.id}><input type="checkbox" />{student.name}</label>)}</div>
@@ -85,13 +92,6 @@ export function PageSkeleton({ children, className, leaveDelay = 0, hold, label 
 		}
 	}, [leaveDelay])
 	return <div ref={ref} className={className}><Skeleton loading label={label}>{children}</Skeleton></div>
-}
-
-/** Skullet's shimmer never ends, and the browser keeps animating a shape after it leaves the page. */
-function stopShimmer(element: HTMLElement) {
-	const animations = element.getAnimations({ subtree: true })
-	for (const layer of element.querySelectorAll('[skullet-layer]')) animations.push(...layer.shadowRoot?.getAnimations() ?? [])
-	for (const animation of animations) animation.cancel()
 }
 
 // Longest a shape waits in front of content that is still preparing itself.
