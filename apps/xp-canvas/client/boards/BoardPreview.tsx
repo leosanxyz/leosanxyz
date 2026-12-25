@@ -4,40 +4,42 @@ import type { Board } from '../../shared/boards'
 import { Icon } from '../components/Icon'
 
 const STAGGER_MS = 60
+/** As long as the skeletons' own cascade. The ones before may be far from the view, where the browser never downloads them. */
+const LONGEST_WAIT_MS = 240
 
-interface Entry { index: number; loaded: boolean; shown: boolean; show: () => void }
+interface Entry { index: number; loadedAt: number | null; shown: boolean; show: () => void }
 
-/** Thumbnails download in any order but appear left to right: each waits for the ones before it. */
-class RevealOrder {
+/** Thumbnails download in any order but appear left to right: each waits, for a moment, for the ones before it. */
+export class RevealOrder {
 	private entries = new Set<Entry>()
 	private lastShownAt = -Infinity
-	private timer = 0
+	private timer: ReturnType<typeof setTimeout> | undefined
 
 	add(index: number, show: () => void) {
-		const entry: Entry = { index, loaded: false, shown: false, show }
+		const entry: Entry = { index, loadedAt: null, shown: false, show }
 		this.entries.add(entry)
 		return {
-			loaded: () => { entry.loaded = true; this.flush() },
+			loaded: () => { entry.loadedAt ??= performance.now(); this.flush() },
 			// Already in the browser cache: it shows at once and stops holding back the next ones.
-			shownAtOnce: () => { entry.loaded = entry.shown = true; show(); this.flush() },
+			shownAtOnce: () => { entry.shown = true; show(); this.flush() },
 			remove: () => { this.entries.delete(entry); this.flush() },
 		}
 	}
 
 	private flush() {
 		clearTimeout(this.timer)
+		const now = performance.now()
+		let waiting = false, next = Infinity
 		for (const entry of [...this.entries].sort((a, b) => a.index - b.index)) {
 			if (entry.shown) continue
-			if (!entry.loaded) return
-			const wait = this.lastShownAt + STAGGER_MS - performance.now()
-			if (wait > 0) {
-				this.timer = window.setTimeout(() => this.flush(), wait)
-				return
-			}
+			if (entry.loadedAt === null) { waiting = true; continue }
+			const showAt = Math.min(waiting ? Infinity : this.lastShownAt + STAGGER_MS, entry.loadedAt + LONGEST_WAIT_MS)
+			if (showAt > now) { waiting = true; next = Math.min(next, showAt); continue }
 			entry.shown = true
-			this.lastShownAt = performance.now()
+			this.lastShownAt = now
 			entry.show()
 		}
+		if (next < Infinity) this.timer = setTimeout(() => this.flush(), next - now)
 	}
 }
 
