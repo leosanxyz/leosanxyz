@@ -18,6 +18,10 @@ const preloadCount = () => (window.innerWidth < 768 ? 5 : 15) + SPARE_LOADS;
 const decodedImages = new Set<string>();
 const failedImages = new Set<string>();
 const inflightImageLoads = new Map<string, Promise<boolean>>();
+const shownImages = new Set<string>();
+
+// Imágenes listas y sin estrenar que se guardan para los siguientes rebotes
+const RESERVE_COUNT = 3;
 
 function hasFreshCache() {
   return cachedImages !== null && Date.now() - cachedAt < CLIENT_CACHE_TTL_MS;
@@ -183,15 +187,18 @@ export function pickNextReadyArenaImage(excludeUrls: Set<string>): string | null
   const pool = cachedImages ?? [];
   if (pool.length === 0) return null;
 
+  excludeUrls.forEach((url) => shownImages.add(url));
   const readyAvailable = pool.filter(
     (url) => decodedImages.has(url) && !excludeUrls.has(url)
   );
+  const unseen = readyAvailable.filter((url) => !shownImages.has(url));
 
-  // Warm another uncached image in the background for upcoming bounces
-  warmAdditionalImages(pool, 2);
+  // Cada rebote estrena una imagen: basta con reponer esa, sin descargar por adelantado toda la lista
+  if (unseen.length - 1 + inflightImageLoads.size < RESERVE_COUNT) warmAdditionalImages(pool, 1);
 
-  if (readyAvailable.length > 0) {
-    return readyAvailable[Math.floor(Math.random() * readyAvailable.length)];
+  const candidates = unseen.length > 0 ? unseen : readyAvailable;
+  if (candidates.length > 0) {
+    return candidates[Math.floor(Math.random() * candidates.length)];
   }
 
   const anyReady = pool.filter((url) => decodedImages.has(url));
